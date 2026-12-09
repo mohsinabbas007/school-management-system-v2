@@ -63,7 +63,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       <div
         className={cn(
           'flex min-h-screen min-w-0 flex-col transition-all duration-200 print:pl-0',
-          collapsed ? 'lg:pl-16' : 'lg:pl-64',
+          collapsed ? 'lg:pl-16' : 'lg:pl-60',
         )}
       >
         <Topbar title={TITLES[pathname] ?? 'Dashboard'} onOpenMobileNav={() => setMobileOpen(true)} />

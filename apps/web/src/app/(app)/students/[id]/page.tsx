@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Download,
+  FileText,
   KeyRound,
   Loader2,
   Pencil,
@@ -222,6 +223,11 @@ export default function StudentDetailPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <PrintButton label="Print admission form" />
+          <Link href={`/students/${student.id}/report`}>
+            <Button variant="outline">
+              <FileText className="size-4" /> Report
+            </Button>
+          </Link>
           <Link href={`/students/${student.id}/fees`}>
             <Button variant="outline">
               <Wallet className="size-4" /> Fee account

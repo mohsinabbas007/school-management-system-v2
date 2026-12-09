@@ -468,16 +468,16 @@ process.env.DATABASE_URL = TEST_DATABASE_URL;
       .get(`/api/v1/attendance/reports/monthly?classId=${grade1Id}&sectionId=${grade1SectionAId}&year=2026&month=12`)
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
-    // December 2026 has 23 Mon–Fri working days; no holidays set yet.
-    expect(report.body.workingDays).toHaveLength(23);
+    // December 2026 has 27 Mon–Sat working days; no holidays set yet.
+    expect(report.body.workingDays).toHaveLength(27);
     expect(report.body.workingDays).toContain('2026-12-25');
     const s1 = report.body.students.find((s: { studentId: string }) => s.studentId === student1Id);
     const s2 = report.body.students.find((s: { studentId: string }) => s.studentId === student2Id);
     expect(s1.present).toBe(1);
     expect(s1.days[today]).toBe('PRESENT');
     expect(s2.present).toBe(1);
-    expect(s1.percentage).toBe(4.3);
-    expect(s2.percentage).toBe(4.3);
+    expect(s1.percentage).toBe(3.7);
+    expect(s2.percentage).toBe(3.7);
 
     const xlsx = await http
       .get(`/api/v1/attendance/reports/monthly/export?classId=${grade1Id}&sectionId=${grade1SectionAId}&year=2026&month=12`)
@@ -546,7 +546,7 @@ process.env.DATABASE_URL = TEST_DATABASE_URL;
       .get(`/api/v1/attendance/reports/monthly?classId=${grade1Id}&sectionId=${grade1SectionAId}&year=2026&month=12`)
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
-    expect(report.body.workingDays).toHaveLength(22);
+    expect(report.body.workingDays).toHaveLength(26);
     expect(report.body.workingDays).not.toContain('2026-12-25');
   });
 });

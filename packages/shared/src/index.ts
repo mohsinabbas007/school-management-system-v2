@@ -781,6 +781,50 @@ export function feeWhatsAppMessage(args: {
   ].join('\n');
 }
 
+/** Prefilled student-report summary for a guardian (Phase 8). */
+export function reportWhatsAppMessage(args: {
+  schoolName: string;
+  studentName: string;
+  admissionNo: string;
+  className: string;
+  sectionName: string;
+  attendancePercent: number | null;
+  outstandingMinor: number;
+  currency: string;
+}): string {
+  const { schoolName, studentName, admissionNo, className, sectionName, attendancePercent, outstandingMinor, currency } = args;
+  const lines = [
+    `Assalam-o-Alaikum, this is ${schoolName}.`,
+    `Student report for ${studentName} (${admissionNo}), ${className} ${sectionName}:`,
+  ];
+  if (attendancePercent !== null) lines.push(`Attendance: ${attendancePercent}%.`);
+  lines.push(
+    outstandingMinor > 0
+      ? `Total outstanding fee: ${formatMoney(outstandingMinor, currency)}.`
+      : 'No outstanding fee.',
+  );
+  lines.push('Please contact the school office for details. Thank you.');
+  return lines.join('\n');
+}
+
+/** Prefilled fee-reminder message for a defaulter's guardian (Phase 8). */
+export function feeReminderWhatsAppMessage(args: {
+  schoolName: string;
+  studentName: string;
+  admissionNo: string;
+  overdueMinor: number;
+  daysOverdue: number;
+  currency: string;
+}): string {
+  const { schoolName, studentName, admissionNo, overdueMinor, daysOverdue, currency } = args;
+  return [
+    `Assalam-o-Alaikum, this is ${schoolName}.`,
+    `Fee reminder for ${studentName} (${admissionNo}):`,
+    `Overdue fee: ${formatMoney(overdueMinor, currency)} (${daysOverdue} day${daysOverdue === 1 ? '' : 's'} overdue).`,
+    'Please pay at the school office or via bank transfer. Thank you.',
+  ].join('\n');
+}
+
 /** Prefilled admission message for a guardian after a new admission. */
 export function admissionWhatsAppMessage(args: {
   schoolName: string;
@@ -1155,6 +1199,8 @@ export interface DefaulterRow {
   totalOutstandingMinor: number;
   overdueMinor: number;
   daysOverdue: number;
+  /** Phase 8 — primary guardian's WhatsApp (falls back to phone), for fee reminders. Null when no number is on file. */
+  guardianWhatsapp: string | null;
 }
 
 /** Collection report: totals plus breakdowns by class, method and month. */
@@ -1478,6 +1524,48 @@ export interface ReportCardData {
   classSize: number;
   attendance: { workingDays: number; present: number; absent: number; late: number; leave: number; percent: number | null } | null;
   gradeBands: { grade: string; minPercent: number; maxPercent: number }[];
+  /**
+   * The student's result in the previous term of the same academic year
+   * (Phase 8) — a compact 1st-Term summary shown on the term result card.
+   * Null when there is no earlier term or no published result there.
+   * The grading-scale legend itself is never printed on the card.
+   */
+  previousTerm: {
+    termName: string;
+    examName: string;
+    totalObtained: number;
+    totalMax: number;
+    percent: number;
+    grade: string;
+  } | null;
+  generatedAt: string;
+}
+
+/** One term's row of a Final (annual) Result card (Phase 8). */
+export interface FinalResultTermRow {
+  termId: string;
+  termName: string;
+  sequence: number;
+  examCount: number;
+  totalObtained: number;
+  totalMax: number;
+  percent: number;
+  grade: string;
+}
+
+/**
+ * Final (annual) Result card (Phase 8): a read-only derived view, one per
+ * student per academic year. Each term with a published result contributes
+ * a row; the overall % is the aggregate of ALL the student's published
+ * marks in the year (total obtained ÷ total max × 100), not an average of
+ * the term percentages, and its grade comes from the same grading scale.
+ */
+export interface FinalResultCardData {
+  schoolName: string;
+  academicYearName: string;
+  student: { admissionNo: string; firstName: string; lastName: string; className: string; sectionName: string; rollNo: number | null };
+  terms: FinalResultTermRow[];
+  overall: { totalObtained: number; totalMax: number; percent: number; grade: string };
   generatedAt: string;
 }
 

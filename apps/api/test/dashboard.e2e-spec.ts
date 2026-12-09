@@ -116,7 +116,8 @@ function todayInRiyadh(): string {
 }
 
 /**
- * Weekdays (Mon–Fri) from the 1st of the current month through today.
+ * Working days (Mon–Sat; Sunday is the weekly holiday since Phase 8)
+ * from the 1st of the current month through today.
  * The myOverview attendance counts working days month-to-date, so the
  * expectation must follow the calendar instead of hard-coding a count
  * that is only right on the day the test was written.
@@ -129,7 +130,7 @@ function workingDaysMonthToDate(today: string): number {
   let count = 0;
   for (let d = 1; d <= day; d++) {
     const weekday = new Date(Date.UTC(year, month - 1, d)).getUTCDay();
-    if (weekday !== 0 && weekday !== 6) count++;
+    if (weekday !== 0) count++;
   }
   return count;
 }
@@ -647,8 +648,8 @@ describe('Dashboard (e2e)', () => {
   it('admin attendance trend covers working days only', async () => {
     const res = await summary(adminToken, '?days=7');
     const trend = res.body.attendanceTrend as { date: string; present: number; late: number; unmarked: number; total: number; percentage: number }[];
-    // Last 7 days hold 5 working days (Mon–Fri).
-    expect(trend).toHaveLength(5);
+    // Last 7 days hold 6 working days (Mon–Sat; Sunday is the weekly holiday).
+    expect(trend).toHaveLength(6);
     const todayRow = trend.find((d) => d.date === today)!;
     expect(todayRow).toMatchObject({ present: 1, late: 1, unmarked: 1, total: 3, percentage: 66.7 });
     const yesterdayRow = trend.find((d) => d.date === yesterday)!;

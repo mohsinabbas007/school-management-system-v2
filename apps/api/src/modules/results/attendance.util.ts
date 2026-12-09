@@ -2,7 +2,8 @@
  * Attendance summaries for Module 5 (report cards and promotion).
  *
  * The semantics match Module 3 exactly: a SchoolDay row wins, dates
- * without a row fall back to the Mon–Fri rule, and the percentage counts
+ * without a row fall back to the Mon–Sat rule (Sunday is the weekly
+ * holiday), and the percentage counts
  * PRESENT + LATE over working days (attendancePercentage from the
  * attendance service, 1 decimal). Working days are counted from the
  * calendar, so a student with no marks on a holiday is not penalised.
@@ -26,7 +27,7 @@ export interface AttendanceSummary {
 
 function isWeekdayWorking(date: Date): boolean {
   const day = date.getUTCDay();
-  return day >= 1 && day <= 5;
+  return day !== 0;
 }
 
 function addDays(date: Date, days: number): Date {

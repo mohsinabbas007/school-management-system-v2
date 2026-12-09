@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, Download, Loader2 } from 'lucide-react';
+import { AlertTriangle, Download, Loader2, MessageCircle } from 'lucide-react';
 import {
+  buildWaLink,
+  feeReminderWhatsAppMessage,
   formatMoney,
   PAYMENT_METHOD_LABELS,
   type CollectionReport,
@@ -360,6 +362,7 @@ export default function CollectionReportsPage() {
                     <th className="px-4 py-3 font-medium text-right">Overdue amount</th>
                     <th className="px-4 py-3 font-medium text-right">Total outstanding</th>
                     <th className="px-4 py-3 font-medium text-right">Days overdue</th>
+                    <th className="print-hidden-col px-4 py-3 font-medium">Remind</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -376,6 +379,33 @@ export default function CollectionReportsPage() {
                       <td className="px-4 py-3 text-right font-medium">{formatMoney(d.overdueMinor, currency)}</td>
                       <td className="px-4 py-3 text-right">{formatMoney(d.totalOutstandingMinor, currency)}</td>
                       <td className="px-4 py-3 text-right">{d.daysOverdue}</td>
+                      <td className="print-hidden-col px-4 py-3">
+                        {(() => {
+                          const link = buildWaLink(
+                            d.guardianWhatsapp,
+                            feeReminderWhatsAppMessage({
+                              schoolName: settings?.schoolName ?? 'School',
+                              studentName: `${d.firstName} ${d.lastName}`,
+                              admissionNo: d.admissionNo,
+                              overdueMinor: d.overdueMinor,
+                              daysOverdue: d.daysOverdue,
+                              currency,
+                            }),
+                          );
+                          return link ? (
+                            <a
+                              href={link}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-sm font-medium text-green-700 hover:underline dark:text-green-400"
+                            >
+                              <MessageCircle className="size-4" /> WhatsApp
+                            </a>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">No number</span>
+                          );
+                        })()}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

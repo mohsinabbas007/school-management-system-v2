@@ -193,6 +193,17 @@ export class ResultsController {
     return this.results.getStudentResults(user, studentId, examId);
   }
 
+  @Get('students/:studentId/final-result')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'TEACHER', 'STUDENT', 'PARENT')
+  @ApiOperation({ summary: 'Final (annual) Result card for one student — per-term % and overall % (derived)' })
+  async getFinalResultCard(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('studentId') studentId: string,
+    @Query('academicYearId') academicYearId?: string,
+  ) {
+    return this.results.getFinalResultCard(user, studentId, academicYearId);
+  }
+
   @Get('students/:studentId/report-card')
   @Roles('SUPER_ADMIN', 'ADMIN', 'TEACHER', 'STUDENT', 'PARENT')
   @ApiOperation({ summary: 'Report-card data for one student in one exam (for the print view)' })

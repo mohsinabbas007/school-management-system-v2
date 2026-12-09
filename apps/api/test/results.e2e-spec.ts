@@ -692,6 +692,127 @@ describe('Results & Promotion (e2e)', () => {
       .expect(404);
   });
 
+  // ── Phase 8: previous term + final result ─────────────────────────────
+
+  it('shows the previous-term summary on a Term 2 card and the final result with both terms', async () => {
+    // Terms are created directly — there is no terms endpoint yet.
+    const term1 = await prisma.term.create({
+      data: {
+        academicYearId: yearId,
+        name: 'Term 1',
+        sequence: 1,
+        startDate: new Date('2026-08-01'),
+        endDate: new Date('2026-11-30'),
+      },
+    });
+    const term2 = await prisma.term.create({
+      data: {
+        academicYearId: yearId,
+        name: 'Term 2',
+        sequence: 2,
+        startDate: new Date('2026-12-01'),
+        endDate: new Date('2027-03-31'),
+      },
+    });
+
+    async function makeTermExam(name: string, termId: string, engMarks: number, mathMarks: number) {
+      const exam = await http
+        .post('/api/v1/results/exams')
+        .set(auth(adminToken))
+        .send({
+          academicYearId: yearId,
+          termId,
+          name,
+          type: 'MIDTERM',
+          startDate: '2026-12-08',
+          endDate: '2026-12-12',
+        })
+        .expect(201);
+      const id = exam.body.id as string;
+      await http
+        .post(`/api/v1/results/exams/${id}/subjects`)
+        .set(auth(adminToken))
+        .send({ subjects: [{ subjectId: engId }, { subjectId: mathId }] })
+        .expect(201);
+      await http.post(`/api/v1/results/exams/${id}/open`).set(auth(adminToken)).expect(201);
+      for (const [subjectId, marks] of [
+        [engId, engMarks],
+        [mathId, mathMarks],
+      ] as const) {
+        await http
+          .post(`/api/v1/results/exams/${id}/marks/bulk`)
+          .set(auth(adminToken))
+          .send({
+            classId: grade1Id,
+            subjectId,
+            entries: [{ enrollmentId: enrollment1Id, marksObtained: marks }],
+          })
+          .expect(201);
+      }
+      await http.post(`/api/v1/results/exams/${id}/publish`).set(auth(adminToken)).expect(201);
+      return id;
+    }
+
+    // Term 1: 80 + 70 = 150/200 = 75% (B). Term 2: 90 + 90 = 180/200 = 90% (A+).
+    const term1ExamId = await makeTermExam('First Term Examination', term1.id, 80, 70);
+    const term2ExamId = await makeTermExam('Second Term Examination', term2.id, 90, 90);
+
+    // The Term 2 report card carries the Term 1 summary; the Term 1 card has none.
+    const term2Card = await http
+      .get(`/api/v1/results/students/${student1Id}/report-card?examId=${term2ExamId}`)
+      .set(auth(adminToken))
+      .expect(200);
+    expect(term2Card.body.previousTerm).toMatchObject({
+      termName: 'Term 1',
+      examName: 'First Term Examination',
+      totalObtained: 150,
+      totalMax: 200,
+      percent: 75,
+      grade: 'B',
+    });
+    const term1Card = await http
+      .get(`/api/v1/results/students/${student1Id}/report-card?examId=${term1ExamId}`)
+      .set(auth(adminToken))
+      .expect(200);
+    expect(term1Card.body.previousTerm).toBeNull();
+
+    // Final result: both terms, plus the overall by aggregate marks.
+    // The earlier term-less exam (180/200) counts toward the overall only,
+    // so the overall is (150 + 180 + 180) / 600 = 85% (A).
+    const final = await http
+      .get(`/api/v1/results/students/${student1Id}/final-result`)
+      .set(auth(adminToken))
+      .expect(200);
+    expect(final.body.student.firstName).toBe('Ayesha');
+    expect(final.body.student.lastName).toBe('Khan');
+    expect(final.body.terms).toHaveLength(2);
+    expect(final.body.terms[0]).toMatchObject({
+      termName: 'Term 1',
+      totalObtained: 150,
+      totalMax: 200,
+      percent: 75,
+      grade: 'B',
+    });
+    expect(final.body.terms[1]).toMatchObject({
+      termName: 'Term 2',
+      totalObtained: 180,
+      totalMax: 200,
+      percent: 90,
+      grade: 'A+',
+    });
+    expect(final.body.overall).toMatchObject({ totalObtained: 510, totalMax: 600, percent: 85, grade: 'A' });
+
+    // A parent sees their own child's final result; another child is 404.
+    const parentFinal = await http
+      .get(`/api/v1/results/students/${student1Id}/final-result`)
+      .set(auth(parentToken))
+      .expect(200);
+    expect(parentFinal.body.overall.percent).toBe(85);
+    await http.get(`/api/v1/results/students/${student4Id}/final-result`).set(auth(parentToken)).expect(404);
+    // Accountants have no access to results.
+    await http.get(`/api/v1/results/students/${student1Id}/final-result`).set(auth(accountantToken)).expect(403);
+  });
+
   // ── Exam lifecycle: lock / unlock ─────────────────────────────────────
 
   it('locks an exam, refuses marks, and unlocks only with a reason', async () => {

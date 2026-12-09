@@ -2,6 +2,7 @@ import {
   averagePercent,
   buildIncomeExpenseSeries,
   distributionBands,
+  isWeekdayWorking,
   passFailCounts,
   trendPercentage,
   workingDayMap,
@@ -74,8 +75,17 @@ describe('dashboard.math', () => {
     });
   });
 
+  describe('isWeekdayWorking', () => {
+    it('treats Sunday as the only weekly holiday (Mon–Sat are working days)', () => {
+      // 2026-12-05 is a Saturday, 2026-12-06 a Sunday, 2026-12-07 a Monday.
+      expect(isWeekdayWorking(new Date('2026-12-05T00:00:00.000Z'))).toBe(true); // Saturday
+      expect(isWeekdayWorking(new Date('2026-12-06T00:00:00.000Z'))).toBe(false); // Sunday
+      expect(isWeekdayWorking(new Date('2026-12-07T00:00:00.000Z'))).toBe(true); // Monday
+    });
+  });
+
   describe('workingDayMap', () => {
-    it('lets SchoolDay rows win and falls back to Mon–Fri', () => {
+    it('lets SchoolDay rows win and falls back to Mon–Sat', () => {
       // 2026-12-05 is a Saturday, 2026-12-07 a Monday, 2026-12-08 a Tuesday.
       const map = workingDayMap(
         [{ date: new Date('2026-12-05T00:00:00.000Z'), isWorkingDay: true }],
@@ -86,6 +96,12 @@ describe('dashboard.math', () => {
       expect(map.get('2026-12-06')).toBe(false); // Sunday, no row
       expect(map.get('2026-12-07')).toBe(true); // Monday
       expect(map.get('2026-12-08')).toBe(true); // Tuesday
+    });
+
+    it('falls back to working on a Saturday with no SchoolDay row', () => {
+      const map = workingDayMap([], '2026-12-05', '2026-12-06');
+      expect(map.get('2026-12-05')).toBe(true); // Saturday
+      expect(map.get('2026-12-06')).toBe(false); // Sunday
     });
 
     it('a non-working SchoolDay row overrides a weekday', () => {

@@ -342,7 +342,7 @@ export default function HolidaysPage() {
                   const key = toKey(day);
                   const dayHolidays = holidaysByDate.get(key) ?? [];
                   const inMonth = day.getMonth() === monthCursor.month;
-                  const isWeekend = day.getDay() === 0 || day.getDay() === 6;
+                  const isWeekend = day.getDay() === 0;
                   const isHoliday = dayHolidays.length > 0;
                   return (
                     <div
@@ -365,7 +365,7 @@ export default function HolidaysPage() {
                         </p>
                       )}
                       {isWeekend && !isHoliday && (
-                        <p className="mt-0.5 text-[11px] leading-tight text-muted-foreground">Weekend</p>
+                        <p className="mt-0.5 text-[11px] leading-tight text-muted-foreground">Sunday</p>
                       )}
                     </div>
                   );
@@ -373,7 +373,7 @@ export default function HolidaysPage() {
               </div>
             ))}
             <p className="mt-3 text-xs text-muted-foreground">
-              Teal days are holidays (non-working). Grey days are weekends. All other days are school working days.
+              Teal days are holidays (non-working). Grey days are Sundays — the weekly holiday. All other days are school working days.
             </p>
           </CardContent>
         </Card>

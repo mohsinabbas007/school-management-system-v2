@@ -11,8 +11,9 @@
  *    class-subject assignments, one teacher, 12 sample students with
  *    guardians (one with a parent login), and two document metadata rows
  *    (no file attached — see docs/module-2-students.md)
- *  - Module 3: school calendar (Mon–Fri working days for 2026-27) and
- *    sample attendance for December to date for Class-1-A and Class-2-A
+ *  - Module 3: school calendar (Mon–Sat working days for 2026-27, Sunday
+ *    is the weekly holiday) and sample attendance for December to date for
+ *    Class-1-A and Class-2-A
  *    (mixed statuses, realistic percentages — see docs/module-3-attendance.md)
  *  - Module 6: teacher profiles for the seeded teacher user plus two more
  *    teachers, class/subject assignments, salary structures, one advance,
@@ -217,7 +218,7 @@ async function main(): Promise<void> {
   console.log('  Module 2    : 6 subjects, classes Class-1–6 (sections A/B), 12 students');
   console.log('  Teacher     : teacher@school.local / Teacher@123456 (class teacher, Class-1-A)');
   console.log('  Parent      : ahmed.khan@example.com / Parent@123456 (father of Ayesha Khan)');
-  console.log('  Module 3    : school calendar Mon–Fri for 2026-27, sample attendance Dec to date (Class-1-A, Class-2-A)');
+  console.log('  Module 3    : school calendar Mon–Sat for 2026-27 (Sunday is the weekly holiday), sample attendance Dec to date (Class-1-A, Class-2-A)');
   console.log('  Module 4    : fee structures Class-1–6, 2 discounts, active late-fine rule, Oct + Nov + Dec 2026 invoices (1 defaulter, partial payments)');
   console.log('  Module 5    : Mid-Term Examination (Term 2, published) with sample marks for all 12 students — 10 pass, 1 borderline (Ali Nawaz), 1 fail (Daniyal Iqbal); no one pre-promoted');
   console.log('  Module 6    : 3 teachers (Fatima EMP-0001, Ahmed Raza EMP-0002, Sara Khan EMP-0003) with salary structures, 1 advance (Fatima, balance 20000 after Nov recovery), Nov 2026 payroll APPROVED (Fatima paid, Sara partial, Ahmed unpaid), staff attendance Dec 1–8, 1 approved + 1 pending leave');
@@ -655,9 +656,10 @@ async function seedModule2(adminId: string): Promise<void> {
 
 /** Module 3 sample data. Idempotent — rows are upserted (existing rows are kept). */
 async function seedModule3(adminId: string, yearId: string): Promise<void> {
-  // ── School calendar: Mon–Fri working days for the whole year ──────────
-  // (architecture §7). Holidays are set by an Admin in the app; none are
-  // pre-seeded, so no invented holiday ever lands in a real school's calendar.
+  // ── School calendar: Mon–Sat working days for the whole year ──────────
+  // (architecture §7; Phase 8 — Sunday is the only weekly holiday).
+  // Holidays are set by an Admin in the app; none are pre-seeded, so no
+  // invented holiday ever lands in a real school's calendar.
   const days: {
     date: Date;
     academicYearId: string;
@@ -673,16 +675,32 @@ async function seedModule3(adminId: string, yearId: string): Promise<void> {
     days.push({
       date: new Date(d),
       academicYearId: yearId,
-      isWorkingDay: weekday >= 1 && weekday <= 5,
+      isWorkingDay: weekday >= 1 && weekday <= 6,
       createdById: adminId,
     });
   }
   await prisma.schoolDay.createMany({ data: days, skipDuplicates: true });
 
+  // ── Phase 8 — backfill Saturdays as working days ───────────────────────
+  // Calendars seeded before Phase 8 marked Saturdays non-working (Mon–Fri
+  // weeks). Saturdays with no holiday note become working days; Saturdays
+  // carrying a named holiday stay non-working, and Sundays stay holidays.
+  // Idempotent: after the first run no Saturday without a note is left
+  // non-working, so nothing is touched.
+  await prisma.$executeRaw`
+    UPDATE "school_days"
+    SET "isWorkingDay" = true
+    WHERE "academicYearId" = ${yearId}::uuid
+      AND EXTRACT(DOW FROM "date") = 6
+      AND "note" IS NULL
+      AND "isWorkingDay" = false
+  `;
+
   // ── Sample attendance: December to date, Class-1-A and Class-2-A ──────
   // Mixed statuses with realistic percentages (~85–90% present): a student
   // is absent when (dayOfMonth + studentIndex) % 7 === 0, late when % 9 === 0,
-  // on leave when % 15 === 0, otherwise present. Weekends are skipped.
+  // on leave when % 15 === 0, otherwise present. Sundays are skipped (the
+  // weekly holiday); Saturdays are working days.
   // (The moduli are small on purpose: even the first week of the month
   // already shows a mix, so the report pages are demonstrable.)
   const todayStr = new Intl.DateTimeFormat('en-CA', {
@@ -713,7 +731,7 @@ async function seedModule3(adminId: string, yearId: string): Promise<void> {
         d.setUTCDate(d.getUTCDate() + 1)
       ) {
         const weekday = d.getUTCDay();
-        if (weekday === 0 || weekday === 6) continue;
+        if (weekday === 0) continue;
         const dom = d.getUTCDate();
         const status =
           (dom + studentIndex) % 7 === 0
@@ -1244,6 +1262,30 @@ async function seedModule5(adminId: string, yearId: string): Promise<void> {
         },
       });
     }
+  }
+
+  // ── Phase 8 — drop stored report-card PDFs rendered WITH the grading
+  // scale legend ──────────────────────────────────────────────────────────
+  // The legend was removed from the printed card in Phase 8. Stored PDFs
+  // were rendered with it, so clear them (file deleted best-effort,
+  // FileObject deleted, link cleared) and the download path regenerates
+  // them on demand without the legend. Idempotent: after the first run no
+  // result still links a stored report card, so nothing is touched.
+  const staleCards = await prisma.result.findMany({
+    where: { reportCardFileId: { not: null } },
+    select: { id: true, reportCardFileId: true },
+  });
+  if (staleCards.length > 0) {
+    const uploadsDir = resolveSeedUploadsDir();
+    for (const card of staleCards) {
+      const file = await prisma.fileObject.findUnique({ where: { id: card.reportCardFileId! } });
+      if (file) {
+        await fs.unlink(path.join(uploadsDir, file.storageKey)).catch(() => undefined);
+        await prisma.fileObject.delete({ where: { id: file.id } }).catch(() => undefined);
+      }
+      await prisma.result.update({ where: { id: card.id }, data: { reportCardFileId: null } });
+    }
+    console.log(`  Module 5    : dropped ${staleCards.length} stored report-card PDF(s) (legend removed)`);
   }
 }
 

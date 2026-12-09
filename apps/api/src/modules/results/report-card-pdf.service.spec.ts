@@ -11,6 +11,7 @@
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { inflateSync } from 'node:zlib';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -49,6 +50,16 @@ const BASE: ReportCardData = {
     { grade: 'A', minPercent: 80, maxPercent: 89.99 },
     { grade: 'F', minPercent: 0, maxPercent: 39.99 },
   ],
+  // Phase 8 — the grading-scale legend is never printed on the card, but
+  // a compact previous-term summary is.
+  previousTerm: {
+    termName: 'Term 1',
+    examName: 'First Term Examination',
+    totalObtained: 240,
+    totalMax: 300,
+    percent: 80,
+    grade: 'A',
+  },
   generatedAt: new Date().toISOString(),
 };
 
@@ -97,6 +108,42 @@ describe('ReportCardPdfService', () => {
     });
     expect(buffer.subarray(0, 5).toString('ascii')).toBe('%PDF-');
     expect(buffer.toString('ascii').trimEnd().endsWith('%%EOF')).toBe(true);
+  });
+
+  it('never prints the grading-scale legend, but shows the previous-term summary (Phase 8)', async () => {
+    // pdf-lib Flate-compresses content streams, so plain-text search of
+    // the bytes never works: inflate the streams, then decode the hex and
+    // literal strings pdf-lib writes for each drawn text run (same approach
+    // as the Phase 6 receipt currency test).
+    const extractPdfText = (buffer: Buffer): string => {
+      const latin = buffer.toString('latin1');
+      const chunks: string[] = [];
+      const streamRe = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+      let m: RegExpExecArray | null;
+      while ((m = streamRe.exec(latin)) !== null) {
+        const raw = Buffer.from(m[1] ?? '', 'latin1');
+        try {
+          chunks.push(inflateSync(raw).toString('latin1'));
+        } catch {
+          chunks.push(m[1] ?? '');
+        }
+      }
+      const joined = chunks.join('\n');
+      const out: string[] = [];
+      for (const h of joined.matchAll(/<([0-9A-Fa-f\s]+)>/g)) {
+        const hex = (h[1] ?? '').replace(/\s+/g, '');
+        if (hex.length > 0 && hex.length % 2 === 0) out.push(Buffer.from(hex, 'hex').toString('latin1'));
+      }
+      for (const l of joined.matchAll(/\((?:\\.|[^()\\])*\)/g)) {
+        out.push(l[0].slice(1, -1).replace(/\\([()\\])/g, '$1'));
+      }
+      return out.join(' ');
+    };
+    const text = extractPdfText(await service.generate(BASE));
+    expect(text).not.toContain('Grading scale');
+    expect(text).toContain('Previous term');
+    expect(text).toContain('Term 1');
+    expect(text).toContain('80%');
   });
 
   it('stores a PDF under report-cards/ and reads it back', async () => {

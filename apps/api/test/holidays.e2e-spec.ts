@@ -207,12 +207,12 @@ describe('Holidays (e2e)', () => {
       .get(`/api/v1/attendance/reports/monthly?academicYearId=${yearId}&classId=${classId}&sectionId=${sectionId}&year=2026&month=12`)
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
-    // December 2026 has 23 weekdays; minus the 1 holiday = 22 working days.
-    expect(report.body.workingDays).toHaveLength(22);
+    // December 2026 has 27 Mon–Sat working days; minus the 1 holiday = 26 working days.
+    expect(report.body.workingDays).toHaveLength(26);
     expect(report.body.workingDays).not.toContain(HOLIDAY_DATE);
     const student = report.body.students[0];
     expect(student.present).toBe(2);
-    expect(student.percentage).toBe(9.1);
+    expect(student.percentage).toBe(7.7);
   });
 
   it('PATCH moves the holiday and re-syncs; DELETE restores the days', async () => {

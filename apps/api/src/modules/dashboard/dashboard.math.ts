@@ -83,10 +83,10 @@ export function trendPercentage(present: number, late: number, total: number): n
   return Math.round(((present + late) / total) * 1000) / 10;
 }
 
-/** A day is a working day when no SchoolDay row says otherwise and it is Mon–Fri. */
+/** A day is a working day when no SchoolDay row says otherwise and it is Mon–Sat. Sunday is the weekly holiday. */
 export function isWeekdayWorking(date: Date): boolean {
   const day = date.getUTCDay();
-  return day >= 1 && day <= 5;
+  return day !== 0;
 }
 
 /** "YYYY-MM-DD" for a UTC date. */

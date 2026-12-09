@@ -161,6 +161,18 @@ export class ReportCardPdfService {
     }
     y -= 6;
 
+    // ── Previous term (Phase 8) ─────────────────────────────────────────
+    // A compact 1st-Term summary on the card. The grading-scale legend
+    // itself is never printed (removed in Phase 8).
+    if (data.previousTerm) {
+      const p = data.previousTerm;
+      text('Previous term', { size: 11, font: helveticaBold });
+      text(
+        `${p.termName} — ${p.examName}: ${p.totalObtained} / ${p.totalMax}  •  ${p.percent}%  •  Grade ${p.grade}`,
+      );
+      y -= 8;
+    }
+
     // ── Attendance ──────────────────────────────────────────────────────
     if (data.attendance) {
       text('Attendance (this term)', { size: 11, font: helveticaBold });
@@ -168,18 +180,6 @@ export class ReportCardPdfService {
       text(
         `Working days: ${a.workingDays}  •  Present: ${a.present}  •  Absent: ${a.absent}  •  Late: ${a.late}  •  Leave: ${a.leave}` +
           (a.percent !== null ? `  •  Attendance: ${a.percent}%` : ''),
-      );
-      y -= 8;
-    }
-
-    // ── Grading scale ───────────────────────────────────────────────────
-    if (data.gradeBands.length > 0) {
-      text('Grading scale', { size: 11, font: helveticaBold });
-      text(
-        data.gradeBands
-          .map((b) => `${b.grade}: ${b.minPercent}–${b.maxPercent}%`)
-          .join('   •   '),
-        { size: 9 },
       );
       y -= 8;
     }

@@ -97,6 +97,7 @@ import type {
   PublicPayment,
   PublicPayrollPayment,
   PublicPayrollRun,
+  FinalResultCardData,
   PublicPayrollRunDetail,
   PublicPayslip,
   PublicPromotionRule,
@@ -1315,6 +1316,11 @@ export class ApiClient {
 
   async getReportCard(studentId: string, examId: string): Promise<ReportCardData> {
     return this.request(`/results/students/${studentId}/report-card?examId=${examId}`, 'GET');
+  }
+
+  async getFinalResultCard(studentId: string, academicYearId?: string): Promise<FinalResultCardData> {
+    const query = academicYearId ? `?academicYearId=${academicYearId}` : '';
+    return this.request(`/results/students/${studentId}/final-result${query}`, 'GET');
   }
 
   async downloadReportCard(examId: string, studentId: string): Promise<DownloadedFile> {

@@ -63,10 +63,10 @@ export function todayInTimezone(timezone: string): string {
   }).format(new Date());
 }
 
-/** A day is a working day when no SchoolDay row says otherwise and it is Mon–Fri. */
+/** A day is a working day when no SchoolDay row says otherwise and it is Mon–Sat. Sunday is the weekly holiday. */
 export function isWeekdayWorking(date: Date): boolean {
   const day = date.getUTCDay();
-  return day >= 1 && day <= 5;
+  return day !== 0;
 }
 
 /**

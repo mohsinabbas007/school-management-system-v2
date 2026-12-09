@@ -1668,6 +1668,7 @@ export class FeesService {
             totalOutstandingMinor: 0, // filled below from all invoices
             overdueMinor: outstanding,
             daysOverdue: days,
+            guardianWhatsapp: null, // filled below from the primary guardian
           },
         });
       } else {
@@ -1694,6 +1695,27 @@ export class FeesService {
       }
       for (const [studentId, entry] of byStudent) {
         entry.row.totalOutstandingMinor = totals.get(studentId) ?? 0;
+      }
+    }
+    // Primary guardian's WhatsApp (falls back to phone) for fee reminders.
+    if (studentIds.length > 0) {
+      const links = await this.prisma.studentGuardian.findMany({
+        where: { studentId: { in: studentIds } },
+        select: {
+          studentId: true,
+          isPrimary: true,
+          guardian: { select: { whatsapp: true, phone: true } },
+        },
+        orderBy: { isPrimary: 'desc' },
+      });
+      const waByStudent = new Map<string, string | null>();
+      for (const l of links) {
+        if (!waByStudent.has(l.studentId)) {
+          waByStudent.set(l.studentId, l.guardian.whatsapp ?? l.guardian.phone ?? null);
+        }
+      }
+      for (const [studentId, entry] of byStudent) {
+        entry.row.guardianWhatsapp = waByStudent.get(studentId) ?? null;
       }
     }
     const rows = [...byStudent.values()].map((e) => e.row);

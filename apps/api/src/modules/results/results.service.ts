@@ -9,6 +9,7 @@ import {
   gradeForPercent,
   type ClassResults,
   type ExamStatus,
+  type FinalResultCardData,
   type GradeBandInput,
   type MarkGridRow,
   type PublicExam,
@@ -1235,6 +1236,39 @@ export class ResultsService {
       );
       attendance = summary;
     }
+    // ── Previous term (Phase 8) ─────────────────────────────────────────
+    // A compact summary of the student's result in the previous term of
+    // the same academic year, shown on the term result card. Non-staff
+    // only ever see published exams (includePositions is the staff flag).
+    let previousTerm: ReportCardData['previousTerm'] = null;
+    if (exam.term) {
+      const prevTerm = await this.prisma.term.findFirst({
+        where: { academicYearId: exam.academicYearId, sequence: exam.term.sequence - 1 },
+      });
+      if (prevTerm) {
+        const prevResult = await this.prisma.result.findFirst({
+          where: {
+            enrollmentId,
+            exam: {
+              termId: prevTerm.id,
+              ...(includePositions ? {} : { status: 'PUBLISHED' }),
+            },
+          },
+          include: { exam: true },
+          orderBy: { exam: { startDate: 'desc' } },
+        });
+        if (prevResult) {
+          previousTerm = {
+            termName: prevTerm.name,
+            examName: prevResult.exam.name,
+            totalObtained: Number(prevResult.totalObtained),
+            totalMax: Number(prevResult.totalMax),
+            percent: Number(prevResult.percent),
+            grade: prevResult.grade,
+          };
+        }
+      }
+    }
     return {
       schoolName: settings?.schoolName ?? '[School Name]',
       examName: exam.name,
@@ -1259,6 +1293,7 @@ export class ResultsService {
       classSize,
       attendance,
       gradeBands,
+      previousTerm,
       generatedAt: new Date().toISOString(),
     };
   }
@@ -1280,6 +1315,109 @@ export class ResultsService {
       throw new NotFoundException('Report card not found');
     }
     return this.buildReportCardData(exam, enrolment.id, isStaff);
+  }
+
+  /**
+   * Final (annual) Result card (Phase 8) — a read-only derived view, one
+   * per student per academic year. Each term with a published result
+   * contributes a row (obtained / max / % / grade); the overall % is the
+   * aggregate of ALL the student's published marks in the year (total
+   * obtained ÷ total max × 100), not an average of the term percentages.
+   * Exams without a term count toward the overall only. Non-staff only
+   * ever see published exams.
+   */
+  async getFinalResultCard(
+    actor: AuthenticatedUser,
+    studentId: string,
+    academicYearId?: string,
+  ): Promise<FinalResultCardData> {
+    const student = await this.prisma.student.findFirst({
+      where: { id: studentId, deletedAt: null },
+    });
+    if (!student) throw new NotFoundException('Student not found');
+    const year = academicYearId
+      ? await this.prisma.academicYear.findUnique({ where: { id: academicYearId } })
+      : await this.prisma.academicYear.findFirst({ where: { isCurrent: true } });
+    if (!year) throw new NotFoundException('Academic year not found');
+    const enrolments = await this.prisma.enrollment.findMany({
+      where: { studentId, academicYearId: year.id },
+      include: { class: true, section: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (enrolments.length === 0) throw new NotFoundException('Student not found');
+    await this.assertCanReadStudent(actor, studentId, [year.id]);
+    const isStaff = STAFF.includes(actor.role as (typeof STAFF)[number]);
+    const enrolment = enrolments[0]!;
+    const results = await this.prisma.result.findMany({
+      where: {
+        enrollmentId: { in: enrolments.map((e) => e.id) },
+        ...(isStaff ? {} : { exam: { status: 'PUBLISHED' } }),
+      },
+      include: { exam: { include: { term: true } } },
+      orderBy: { exam: { startDate: 'asc' } },
+    });
+    const bands = await this.gradeBands();
+    const byTerm = new Map<
+      string,
+      { termId: string; termName: string; sequence: number; obtained: number; max: number; count: number }
+    >();
+    let overallObtained = 0;
+    let overallMax = 0;
+    for (const r of results) {
+      overallObtained += Number(r.totalObtained);
+      overallMax += Number(r.totalMax);
+      const term = r.exam.term;
+      if (!term) continue;
+      const entry = byTerm.get(term.id) ?? {
+        termId: term.id,
+        termName: term.name,
+        sequence: term.sequence,
+        obtained: 0,
+        max: 0,
+        count: 0,
+      };
+      entry.obtained += Number(r.totalObtained);
+      entry.max += Number(r.totalMax);
+      entry.count += 1;
+      byTerm.set(term.id, entry);
+    }
+    const terms = [...byTerm.values()]
+      .sort((a, b) => a.sequence - b.sequence)
+      .map((e) => {
+        const percent = percentOf(e.obtained, e.max);
+        return {
+          termId: e.termId,
+          termName: e.termName,
+          sequence: e.sequence,
+          examCount: e.count,
+          totalObtained: e.obtained,
+          totalMax: e.max,
+          percent,
+          grade: gradeFor(percent, bands) ?? 'F',
+        };
+      });
+    const overallPercent = percentOf(overallObtained, overallMax);
+    const settings = await this.prisma.schoolSettings.findFirst();
+    return {
+      schoolName: settings?.schoolName ?? '[School Name]',
+      academicYearName: year.name,
+      student: {
+        admissionNo: student.admissionNo,
+        firstName: student.firstName,
+        lastName: student.lastName,
+        className: enrolment.class.name,
+        sectionName: enrolment.section.name,
+        rollNo: enrolment.rollNo,
+      },
+      terms,
+      overall: {
+        totalObtained: overallObtained,
+        totalMax: overallMax,
+        percent: overallPercent,
+        grade: gradeFor(overallPercent, bands) ?? 'F',
+      },
+      generatedAt: new Date().toISOString(),
+    };
   }
 
   /**

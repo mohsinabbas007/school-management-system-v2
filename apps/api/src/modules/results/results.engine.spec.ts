@@ -42,7 +42,12 @@ describe('results engine', () => {
       expect(gradeFor(89.99, BANDS)).toBe('A');
       expect(gradeFor(80, BANDS)).toBe('A');
       expect(gradeFor(79.99, BANDS)).toBe('B');
+      expect(gradeFor(70, BANDS)).toBe('B');
+      expect(gradeFor(69.99, BANDS)).toBe('C');
+      expect(gradeFor(60, BANDS)).toBe('C');
+      expect(gradeFor(59.99, BANDS)).toBe('D');
       expect(gradeFor(50, BANDS)).toBe('D');
+      expect(gradeFor(49.99, BANDS)).toBe('E');
       expect(gradeFor(40, BANDS)).toBe('E');
       expect(gradeFor(39.99, BANDS)).toBe('F');
       expect(gradeFor(0, BANDS)).toBe('F');

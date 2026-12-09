@@ -88,20 +88,33 @@ export function Sidebar({ collapsed, onToggle, schoolName, mobileOpen, onCloseMo
 
   const content = (
     <div className="sidebar-pattern flex h-full flex-col bg-sidebar text-sidebar-foreground">
-      {/* Phase 5 — logo header with a subtle top sheen so the brand row
-          reads as a designed header, not a plain dark strip. */}
-      <div className="flex h-16 items-center gap-2.5 border-b border-white/10 bg-white/[0.03] px-4">
-        <SchoolLogo
-          imgClassName="size-9 shrink-0 rounded-lg bg-white object-contain p-0.5 shadow-sm"
-          fallbackWrapperClassName="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground shadow-sm"
-          iconClassName="size-5"
-        />
-        {!collapsed && (
-          <span className="min-w-0 truncate text-base font-semibold leading-tight tracking-tight" title={schoolName}>
+      {/* Phase 8 — stacked brand header: a big logo tile that spans the
+          sidebar width, with the school name centred below it (the old
+          logo-left + name-right row is gone). Collapsed, only the logo
+          mark shows. */}
+      {collapsed ? (
+        <div className="flex h-16 items-center justify-center border-b border-white/10 bg-white/[0.03]">
+          <SchoolLogo
+            imgClassName="size-9 shrink-0 rounded-lg bg-white object-contain p-0.5 shadow-sm"
+            fallbackWrapperClassName="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground shadow-sm"
+            iconClassName="size-5"
+          />
+        </div>
+      ) : (
+        <div className="border-b border-white/10 bg-gradient-to-b from-white/[0.06] to-white/[0.02] px-4 pb-3.5 pt-4">
+          <SchoolLogo
+            imgClassName="h-20 w-full rounded-lg bg-white object-contain p-1.5 shadow-sm"
+            fallbackWrapperClassName="flex h-20 w-full items-center justify-center rounded-lg bg-accent text-accent-foreground shadow-sm"
+            iconClassName="size-8"
+          />
+          <p
+            className="mt-2.5 text-center text-sm font-semibold leading-snug tracking-tight"
+            title={schoolName}
+          >
             {schoolName}
-          </span>
-        )}
-      </div>
+          </p>
+        </div>
+      )}
 
       {/* Phase 5 — .sidebar-scroll keeps the scrollbar dark and thin so
           no white strip ever shows next to the navy sidebar. */}
@@ -179,7 +192,7 @@ export function Sidebar({ collapsed, onToggle, schoolName, mobileOpen, onCloseMo
       <aside
         className={cn(
           'fixed inset-y-0 left-0 z-40 hidden shrink-0 border-r border-white/10 shadow-xl transition-all duration-200 print:hidden lg:block',
-          collapsed ? 'w-16' : 'w-64',
+          collapsed ? 'w-16' : 'w-60',
         )}
       >
         {content}
@@ -192,7 +205,7 @@ export function Sidebar({ collapsed, onToggle, schoolName, mobileOpen, onCloseMo
             className="absolute inset-0 bg-black/50"
             onClick={onCloseMobile}
           />
-          <aside className="absolute inset-y-0 left-0 w-64">{content}</aside>
+          <aside className="absolute inset-y-0 left-0 w-60">{content}</aside>
         </div>
       )}
     </>

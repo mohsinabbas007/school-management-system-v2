@@ -147,6 +147,11 @@ function StudentReportCardContent() {
           </p>
         </div>
         <div className="flex gap-2">
+          <Link href={`/results/students/${studentId}/final`}>
+            <Button variant="outline" size="sm">
+              View final result
+            </Button>
+          </Link>
           <Button variant="outline" size="sm" onClick={() => void handleDownload()} disabled={!examId || downloading}>
             <Download className="size-4" />
             {downloading ? 'Downloading…' : 'Download PDF'}
@@ -282,12 +287,17 @@ function StudentReportCardContent() {
                 </p>
               )}
 
-              {card.gradeBands.length > 0 && (
-                <p className="text-sm text-muted-foreground">
-                  Grading scale:{' '}
-                  {card.gradeBands.map((b) => `${b.grade}: ${b.minPercent}–${b.maxPercent}%`).join(' • ')}
-                </p>
+              {card.previousTerm && (
+                <div className="rounded-lg border bg-muted/40 p-3 text-sm">
+                  <p className="font-semibold">Previous term — {card.previousTerm.termName}</p>
+                  <p className="mt-1 text-muted-foreground">
+                    {card.previousTerm.examName}: {card.previousTerm.totalObtained} /{' '}
+                    {card.previousTerm.totalMax} • {card.previousTerm.percent}% • Grade{' '}
+                    <span className="font-semibold text-foreground">{card.previousTerm.grade}</span>
+                  </p>
+                </div>
               )}
+
             </CardContent>
           </Card>
         )
