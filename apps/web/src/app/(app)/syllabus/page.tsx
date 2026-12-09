@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, Loader2, Plus } from 'lucide-react';
+import { AlertTriangle, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { Paginated, PublicClass, PublicSubject, PublicSyllabus } from '@sms/shared';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { ProgressBar } from '@/components/syllabus/progress-bar';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { cn } from '@/lib/utils';
 
 type Notice = { kind: 'success' | 'error'; message: string } | null;
@@ -30,6 +31,29 @@ export default function SyllabusPage() {
   const { user } = useAuth();
   const canManage =
     user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN' || user?.role === 'TEACHER';
+  const { confirm, dialog } = useConfirm();
+
+  /** Phase 4 — row actions: deleting a syllabus removes its topics and attachments (draft content, no student records). */
+  async function handleDelete(s: PublicSyllabus) {
+    const ok = await confirm({
+      title: `Delete syllabus “${s.title}”?`,
+      description: 'Its topics and attachments are removed. No student marks or results are affected.',
+      confirmLabel: 'Delete syllabus',
+      variant: 'destructive',
+    });
+    if (!ok) return;
+    setNotice(null);
+    try {
+      await api.deleteSyllabus(s.id);
+      setNotice({ kind: 'success', message: `Syllabus “${s.title}” has been deleted.` });
+      void load();
+    } catch (err) {
+      setNotice({
+        kind: 'error',
+        message: err instanceof ApiClientError ? err.message : 'Could not delete the syllabus.',
+      });
+    }
+  }
 
   const [syllabi, setSyllabi] = useState<PublicSyllabus[]>([]);
   const [total, setTotal] = useState(0);
@@ -228,6 +252,7 @@ export default function SyllabusPage() {
                     <th className="py-2 pr-2 font-medium">Subject</th>
                     <th className="py-2 pr-2 font-medium">Term</th>
                     <th className="py-2 pr-2 font-medium">Completion</th>
+                    <th className="py-2 text-right font-medium">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -256,6 +281,25 @@ export default function SyllabusPage() {
                           </span>
                         </div>
                       </td>
+                      <td className="py-2">
+                        <div className="flex justify-end gap-1">
+                          <Button asChild variant="ghost" size="sm">
+                            <Link href={`/syllabus/${s.id}`}>View</Link>
+                          </Button>
+                          {canManage && (
+                            <>
+                              <Button asChild variant="ghost" size="sm">
+                                <Link href={`/syllabus/${s.id}/edit`}>
+                                  <Pencil className="size-4" /> Edit
+                                </Link>
+                              </Button>
+                              <Button variant="ghost" size="sm" onClick={() => void handleDelete(s)}>
+                                <Trash2 className="size-4" /> Delete
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -278,6 +322,7 @@ export default function SyllabusPage() {
           )}
         </CardContent>
       </Card>
+      {dialog}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Loader2, Plus, Search } from 'lucide-react';
+import { Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import {
   TEACHER_STATUSES,
   TEACHER_STATUS_LABELS,
@@ -20,6 +20,7 @@ import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { teacherStatusClasses } from '@/lib/teachers';
 import { cn } from '@/lib/utils';
 
@@ -42,6 +43,30 @@ export default function TeachersPage() {
 
   const [classes, setClasses] = useState<PublicClass[]>([]);
   const [subjects, setSubjects] = useState<PublicSubject[]>([]);
+  const { confirm, dialog } = useConfirm();
+
+  /** Phase 4 — row actions: soft-delete only, history is kept. */
+  async function handleDelete(t: PublicTeacher) {
+    const ok = await confirm({
+      title: `Remove ${t.firstName} ${t.lastName}?`,
+      description:
+        'The profile leaves rosters and payroll. Payslips, attendance and leave history are kept. The login is untouched — deactivate it separately in Users.',
+      confirmLabel: 'Remove teacher',
+      variant: 'destructive',
+    });
+    if (!ok) return;
+    setNotice(null);
+    try {
+      await api.deleteTeacher(t.id);
+      setNotice({ kind: 'success', message: `${t.firstName} ${t.lastName} has been removed.` });
+      void loadTeachers();
+    } catch (err) {
+      setNotice({
+        kind: 'error',
+        message: err instanceof ApiClientError ? err.message : 'Could not remove the teacher.',
+      });
+    }
+  }
 
   const totalPages = Math.max(1, Math.ceil(total / 20));
 
@@ -203,6 +228,7 @@ export default function TeachersPage() {
                     <th className="py-2 pr-3 font-medium">Classes</th>
                     <th className="py-2 pr-3 font-medium">Subjects</th>
                     <th className="py-2 pr-3 font-medium">Status</th>
+                    <th className="py-2 pr-3 text-right font-medium">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -227,6 +253,27 @@ export default function TeachersPage() {
                         >
                           {TEACHER_STATUS_LABELS[t.status]}
                         </span>
+                      </td>
+                      <td className="py-2 pr-3">
+                        <div className="flex justify-end gap-1">
+                          <Button asChild variant="ghost" size="sm">
+                            <Link href={`/teachers/${t.id}`}>View</Link>
+                          </Button>
+                          {canManage && (
+                            <>
+                              <Button asChild variant="ghost" size="sm">
+                                <Link href={`/teachers/${t.id}?edit=1`}>
+                                  <Pencil className="size-4" /> Edit
+                                </Link>
+                              </Button>
+                              {t.status !== 'LEFT' && (
+                                <Button variant="ghost" size="sm" onClick={() => void handleDelete(t)}>
+                                  <Trash2 className="size-4" /> Remove
+                                </Button>
+                              )}
+                            </>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -264,6 +311,7 @@ export default function TeachersPage() {
           <Link href="/teachers/payroll">Payroll</Link>
         </Button>
       </div>
+      {dialog}
     </div>
   );
 }

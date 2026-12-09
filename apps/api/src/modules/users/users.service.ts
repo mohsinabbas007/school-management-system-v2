@@ -116,6 +116,22 @@ export class UsersService {
     this.assertCanManageTarget(actor, dto.role ?? target.role, target);
 
     const data: Prisma.UserUpdateInput = {};
+    // Phase 4 — email is editable (the edit form never had an email
+    // field, so an admin's email could never be changed from the UI).
+    // Uniqueness is enforced (email is citext, so the clash check is
+    // case-insensitive); changing your own email does not end the
+    // session — access tokens carry the user id, not the email — and
+    // the next sign-in uses the new address.
+    if (dto.email !== undefined) {
+      const email = dto.email.trim();
+      if (email.toLowerCase() !== target.email.toLowerCase()) {
+        const clash = await this.prisma.user.findFirst({
+          where: { email, deletedAt: null, id: { not: id } },
+        });
+        if (clash) throw new ConflictException('A user with this email already exists');
+        data.email = email;
+      }
+    }
     if (dto.firstName !== undefined) data.firstName = dto.firstName;
     if (dto.lastName !== undefined) data.lastName = dto.lastName;
     if (dto.phone !== undefined) data.phone = dto.phone;
@@ -134,8 +150,8 @@ export class UsersService {
       action: 'USER_UPDATED',
       entityType: 'User',
       entityId: id,
-      before: { role: target.role, firstName: target.firstName, lastName: target.lastName, isActive: target.isActive },
-      after: { role: updated.role, firstName: updated.firstName, lastName: updated.lastName, isActive: updated.isActive },
+      before: { email: target.email, role: target.role, firstName: target.firstName, lastName: target.lastName, isActive: target.isActive },
+      after: { email: updated.email, role: updated.role, firstName: updated.firstName, lastName: updated.lastName, isActive: updated.isActive },
     });
     if (dto.password !== undefined) {
       await this.refreshTokens.revokeAllForUser(id);

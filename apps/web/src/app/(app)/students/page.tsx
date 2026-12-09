@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, CheckCircle2, Download, Loader2, Plus, Search, Upload } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, Loader2, Pencil, Plus, Search, Upload, UserCheck, UserX } from 'lucide-react';
 import {
   BLOOD_GROUP_LABELS,
   GENDER_LABELS,
@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
 import { api, ApiClient, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { cn } from '@/lib/utils';
 
 const PAGE_SIZE = 20;
@@ -46,6 +47,39 @@ export default function StudentsPage() {
 
   const canManage = user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN';
   const canExport = canManage || user?.role === 'ACCOUNTANT' || user?.role === 'TEACHER';
+  const { confirm, dialog } = useConfirm();
+
+  /** Phase 4 — row actions: deactivation is the delete-equivalent for students (records are never hard-deleted). */
+  async function handleToggleActive(s: PublicStudent) {
+    const reactivating = s.status !== 'ACTIVE';
+    const ok = await confirm({
+      title: reactivating
+        ? `Reactivate ${s.firstName} ${s.lastName}?`
+        : `Deactivate ${s.firstName} ${s.lastName}?`,
+      description: reactivating
+        ? 'The student returns to active enrolments.'
+        : 'The student leaves active enrolments. Their attendance, fees and results history is kept.',
+      confirmLabel: reactivating ? 'Reactivate' : 'Deactivate',
+      variant: reactivating ? 'default' : 'destructive',
+    });
+    if (!ok) return;
+    setNotice(null);
+    try {
+      if (reactivating) {
+        await api.reactivateStudent(s.id);
+        setNotice({ kind: 'success', message: `${s.firstName} ${s.lastName} has been reactivated.` });
+      } else {
+        await api.deactivateStudent(s.id);
+        setNotice({ kind: 'success', message: `${s.firstName} ${s.lastName} has been deactivated.` });
+      }
+      void load();
+    } catch (err) {
+      setNotice({
+        kind: 'error',
+        message: err instanceof ApiClientError ? err.message : 'Could not update the student.',
+      });
+    }
+  }
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const selectedClass = classes.find((c) => c.id === classFilter);
   const sections = selectedClass?.sections ?? [];
@@ -299,6 +333,7 @@ export default function StudentsPage() {
                     <th className="px-4 py-3 font-medium">Blood group</th>
                     <th className="px-4 py-3 font-medium">Status</th>
                     <th className="px-4 py-3 font-medium">Admission date</th>
+                    <th className="px-4 py-3 text-right font-medium">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -334,6 +369,31 @@ export default function StudentsPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-muted-foreground">{s.admissionDate}</td>
+                      <td className="px-4 py-3">
+                        <div className="flex justify-end gap-1">
+                          <Button asChild variant="ghost" size="sm">
+                            <Link href={`/students/${s.id}`}>View</Link>
+                          </Button>
+                          {canManage && (
+                            <>
+                              <Button asChild variant="ghost" size="sm">
+                                <Link href={`/students/${s.id}/edit`}>
+                                  <Pencil className="size-4" /> Edit
+                                </Link>
+                              </Button>
+                              {s.status === 'ACTIVE' ? (
+                                <Button variant="ghost" size="sm" onClick={() => void handleToggleActive(s)}>
+                                  <UserX className="size-4" /> Deactivate
+                                </Button>
+                              ) : (
+                                <Button variant="ghost" size="sm" onClick={() => void handleToggleActive(s)}>
+                                  <UserCheck className="size-4" /> Reactivate
+                                </Button>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -356,6 +416,7 @@ export default function StudentsPage() {
           </div>
         </CardContent>
       </Card>
+      {dialog}
     </div>
   );
 }

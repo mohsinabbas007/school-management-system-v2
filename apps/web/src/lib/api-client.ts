@@ -359,6 +359,12 @@ export interface CreateSubjectPayload {
   isCore?: boolean;
 }
 
+export interface UpdateSubjectPayload {
+  name?: string;
+  code?: string;
+  isCore?: boolean;
+}
+
 export interface AssignSubjectPayload {
   subjectId: string;
   teacherId?: string | null;
@@ -366,7 +372,14 @@ export interface AssignSubjectPayload {
   passMarks?: number;
 }
 
+export interface UpdateClassSubjectPayload {
+  teacherId?: string | null;
+  maxMarks?: number;
+  passMarks?: number;
+}
+
 export interface UpdateUserPayload {
+  email?: string;
   firstName?: string;
   lastName?: string;
   phone?: string | null;
@@ -820,6 +833,11 @@ export class ApiClient {
     return this.request('/classes/subjects', 'POST', payload);
   }
 
+  /** Phase 4 — the API had PATCH /classes/subjects/:id, but the web client never exposed it. */
+  async updateSubject(id: string, payload: UpdateSubjectPayload): Promise<PublicSubject> {
+    return this.request(`/classes/subjects/${id}`, 'PATCH', payload);
+  }
+
   async deleteSubject(id: string): Promise<void> {
     return this.request(`/classes/subjects/${id}`, 'DELETE');
   }
@@ -830,6 +848,15 @@ export class ApiClient {
 
   async assignSubject(classId: string, payload: AssignSubjectPayload): Promise<PublicClassSubject> {
     return this.request(`/classes/${classId}/subjects`, 'POST', payload);
+  }
+
+  /** Phase 4 — the API had PATCH /classes/:id/subjects/:subjectId, but the web client never exposed it. */
+  async updateClassSubject(
+    classId: string,
+    subjectId: string,
+    payload: UpdateClassSubjectPayload,
+  ): Promise<PublicClassSubject> {
+    return this.request(`/classes/${classId}/subjects/${subjectId}`, 'PATCH', payload);
   }
 
   async removeClassSubject(classId: string, subjectId: string): Promise<void> {

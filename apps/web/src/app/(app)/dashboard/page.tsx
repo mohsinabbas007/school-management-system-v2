@@ -44,40 +44,75 @@ import { useSettings } from '@/lib/settings-context';
  * Sections a role may not see are null and simply do not render.
  */
 
+/**
+ * Premium KPI card (Phase 4): a solid full-colour icon chip, a coloured
+ * top accent bar, a large value and a muted hint — the same live numbers
+ * as before, only the presentation changed.
+ */
+const STAT_TONES = {
+  teal: 'bg-teal-600',
+  sky: 'bg-sky-600',
+  emerald: 'bg-emerald-600',
+  amber: 'bg-amber-600',
+  violet: 'bg-violet-600',
+  rose: 'bg-rose-600',
+} as const;
+type StatTone = keyof typeof STAT_TONES;
+
 function StatCard({
   label,
   value,
   hint,
   icon: Icon,
+  tone,
 }: {
   label: string;
   value: string;
   hint: string;
   icon: typeof Users;
+  tone: StatTone;
 }) {
   return (
-    <Card className="min-w-0 overflow-hidden">
-      <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
+    <Card className="relative min-w-0 overflow-hidden shadow-sm transition-shadow hover:shadow-md">
+      <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-1 ${STAT_TONES[tone]}`} />
+      <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2 pt-4">
         <CardTitle className="text-sm font-medium">{label}</CardTitle>
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent">
-          <Icon className="size-4" />
+        <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl text-white shadow-sm ${STAT_TONES[tone]}`}>
+          <Icon className="size-5" strokeWidth={2.25} />
         </span>
       </CardHeader>
       <CardContent>
-        <p className="break-words text-2xl font-bold tracking-tight">{value}</p>
+        <p className="break-words text-3xl font-extrabold tracking-tight">{value}</p>
         <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
       </CardContent>
     </Card>
   );
 }
 
+/** Attention-panel dot colour by notification kind. */
+const NOTIFICATION_DOT: Record<string, string> = {
+  'defaulters': 'bg-rose-500',
+  'fees-due': 'bg-rose-500',
+  'payroll': 'bg-rose-500',
+  'low-stock': 'bg-amber-500',
+  'unmarked-attendance': 'bg-sky-500',
+  'pending-marking': 'bg-sky-500',
+  'manual-marking': 'bg-sky-500',
+  'leave': 'bg-violet-500',
+  'expense-approval': 'bg-violet-500',
+  'expense-payment': 'bg-violet-500',
+};
+
 function NotificationRow({ notification }: { notification: DashboardNotification }) {
   return (
     <Link
       href={notification.href}
-      className="flex items-start gap-3 rounded-md border px-3 py-2 text-sm hover:bg-muted/50"
+      className="flex items-start gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors hover:border-accent/50 hover:bg-muted/50"
     >
-      <Bell className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <span
+        aria-hidden="true"
+        className={`mt-1.5 size-2.5 shrink-0 rounded-full ${NOTIFICATION_DOT[notification.kind] ?? 'bg-teal-500'}`}
+      />
       <span className="min-w-0">
         <span className="font-medium">{notification.title}</span>
         <span className="text-muted-foreground"> — {notification.detail}</span>
@@ -176,30 +211,35 @@ export default function DashboardPage() {
               value={String(summary.totals.students ?? 0)}
               hint="Active enrolments"
               icon={GraduationCap}
+              tone="teal"
             />
             <StatCard
               label="Total teachers"
               value={String(summary.totals.teachers ?? 0)}
               hint="Active staff profiles"
               icon={Users}
+              tone="sky"
             />
             <StatCard
               label="Fees collected (month)"
               value={formatMoney(summary.totals.feesCollectedMonthMinor ?? 0, currency)}
               hint="Posted payments this month"
               icon={CircleDollarSign}
+              tone="emerald"
             />
             <StatCard
               label="Fees pending"
               value={formatMoney(summary.totals.feesPendingMinor ?? 0, currency)}
               hint={`${summary.totals.defaulterCount ?? 0} defaulter(s)`}
               icon={CircleDollarSign}
+              tone="rose"
             />
             <StatCard
               label="Expenses (month)"
               value={formatMoney(summary.totals.expensesMonthMinor ?? 0, currency)}
               hint="Approved + paid this month"
               icon={CalendarDays}
+              tone="amber"
             />
           </>
         )}
@@ -210,24 +250,28 @@ export default function DashboardPage() {
               value={formatMoney(summary.finance.collectionsTodayMinor, currency)}
               hint="Posted payments today"
               icon={CircleDollarSign}
+              tone="emerald"
             />
             <StatCard
               label="Collected (month)"
               value={formatMoney(summary.finance.collectionsMonthMinor, currency)}
               hint="Posted payments this month"
               icon={CircleDollarSign}
+              tone="teal"
             />
             <StatCard
               label="Outstanding fees"
               value={formatMoney(summary.finance.outstandingMinor, currency)}
               hint={`${summary.finance.defaulterCount} defaulter(s)`}
               icon={CircleDollarSign}
+              tone="rose"
             />
             <StatCard
               label="Expenses (month)"
               value={formatMoney(summary.finance.expensesMonthMinor, currency)}
               hint={`${formatMoney(summary.finance.expensesPendingMinor, currency)} pending`}
               icon={CalendarDays}
+              tone="amber"
             />
             <StatCard
               label="Payroll outstanding"
@@ -242,6 +286,7 @@ export default function DashboardPage() {
                   : 'No payroll run yet'
               }
               icon={Users}
+              tone="violet"
             />
           </>
         )}
@@ -252,30 +297,35 @@ export default function DashboardPage() {
               value={String(summary.myClasses?.length ?? 0)}
               hint="Classes you teach"
               icon={BookOpen}
+              tone="sky"
             />
             <StatCard
               label="Registers to complete"
               value={String(myUnmarkedClasses.length)}
               hint="Classes unmarked today"
               icon={ClipboardList}
+              tone="amber"
             />
             <StatCard
               label="Marks to enter"
               value={String(pendingMarkingCount)}
               hint="Open exam subjects"
               icon={ClipboardCheck}
+              tone="violet"
             />
             <StatCard
               label="Today's attendance"
               value={`${summary.todayStudentAttendance?.present ?? 0} present`}
               hint={`${summary.todayStudentAttendance?.unmarked ?? 0} unmarked of ${summary.todayStudentAttendance?.total ?? 0}`}
               icon={UserCheck}
+              tone="emerald"
             />
             <StatCard
               label="Short answers to mark"
               value={String(manualMarkingCount)}
               hint="Unmarked answers on your tests"
               icon={TrendingUp}
+              tone="rose"
             />
           </>
         )}
@@ -286,12 +336,14 @@ export default function DashboardPage() {
               value={`${summary.myOverview.attendance.percentage}%`}
               hint={`${summary.myOverview.attendance.present} present of ${summary.myOverview.attendance.workingDays} working days`}
               icon={UserCheck}
+              tone="emerald"
             />
             <StatCard
               label="Fees due"
               value={formatMoney(summary.myOverview.feesDueMinor, currency)}
               hint="Outstanding across your invoices"
               icon={CircleDollarSign}
+              tone="rose"
             />
             <StatCard
               label="Latest result"
@@ -302,18 +354,21 @@ export default function DashboardPage() {
               }
               hint={summary.myOverview.latestResult?.examName ?? 'No published exam yet'}
               icon={GraduationCap}
+              tone="violet"
             />
             <StatCard
               label="Upcoming tests"
               value={String(upcomingNotStarted)}
               hint="Tests to take"
               icon={ClipboardCheck}
+              tone="sky"
             />
             <StatCard
               label="My class"
               value={summary.myOverview.className}
               hint={`${summary.myOverview.sectionName} · ${summary.myOverview.admissionNo}`}
               icon={BookOpen}
+              tone="teal"
             />
           </>
         )}
@@ -324,30 +379,35 @@ export default function DashboardPage() {
               value={String(summary.children?.length ?? 0)}
               hint="Linked to your account"
               icon={Users}
+              tone="sky"
             />
             <StatCard
               label="Fees due"
               value={formatMoney(childrenFeesDue, currency)}
               hint="Outstanding across your children"
               icon={CircleDollarSign}
+              tone="rose"
             />
             <StatCard
               label="Upcoming tests"
               value={String(upcomingNotStarted)}
               hint="Tests your children still have to take"
               icon={ClipboardCheck}
+              tone="amber"
             />
             <StatCard
               label="Today's attendance"
               value={`${summary.todayStudentAttendance?.present ?? 0} present`}
               hint={`${summary.todayStudentAttendance?.unmarked ?? 0} unmarked of ${summary.todayStudentAttendance?.total ?? 0}`}
               icon={UserCheck}
+              tone="emerald"
             />
             <StatCard
               label="Children marked today"
               value={`${(summary.todayStudentAttendance?.total ?? 0) - (summary.todayStudentAttendance?.unmarked ?? 0)} of ${summary.todayStudentAttendance?.total ?? 0}`}
               hint="Across your children"
               icon={CalendarDays}
+              tone="teal"
             />
           </>
         )}
@@ -356,9 +416,14 @@ export default function DashboardPage() {
       {/* Charts — finance staff get income vs expenses; everyone with a trend gets it. */}
       <div className="grid gap-4 lg:grid-cols-2">
         {summary.incomeVsExpenses && (
-          <Card className="min-w-0">
+          <Card className="min-w-0 shadow-sm">
             <CardHeader>
-              <CardTitle>Income vs. expenses</CardTitle>
+              <CardTitle className="flex items-center gap-2">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-sm">
+                  <TrendingUp className="size-4" strokeWidth={2.25} />
+                </span>
+                Income vs. expenses
+              </CardTitle>
               <CardDescription>
                 {summary.incomeVsExpenses.year} · collected{' '}
                 {formatMoney(summary.incomeVsExpenses.totalIncomeMinor, currency)} · spent{' '}
@@ -370,9 +435,14 @@ export default function DashboardPage() {
             </CardContent>
           </Card>
         )}
-        <Card className="min-w-0">
+        <Card className="min-w-0 shadow-sm">
           <CardHeader>
-            <CardTitle>Attendance trend</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sky-600 text-white shadow-sm">
+                <UserCheck className="size-4" strokeWidth={2.25} />
+              </span>
+              Attendance trend
+            </CardTitle>
             <CardDescription>
               {role === 'TEACHER'
                 ? 'Your classes · last 30 working days'
@@ -394,9 +464,14 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
         {summary.resultsDistribution && (
-          <Card className="min-w-0">
+          <Card className="min-w-0 shadow-sm">
             <CardHeader>
-              <CardTitle>Results distribution</CardTitle>
+              <CardTitle className="flex items-center gap-2">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-violet-600 text-white shadow-sm">
+                  <GraduationCap className="size-4" strokeWidth={2.25} />
+                </span>
+                Results distribution
+              </CardTitle>
               <CardDescription>
                 {summary.resultsDistribution.examName} · average{' '}
                 {summary.resultsDistribution.averagePercent ?? '—'}% ·{' '}
@@ -416,9 +491,14 @@ export default function DashboardPage() {
       {(summary.todayStudentAttendance || summary.todayTeacherAttendance) && (
         <div className="grid gap-4 lg:grid-cols-2">
           {summary.todayStudentAttendance && (
-            <Card className="min-w-0">
+            <Card className="min-w-0 shadow-sm">
               <CardHeader>
-                <CardTitle>Today’s student attendance</CardTitle>
+                <CardTitle className="flex items-center gap-2">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-teal-600 text-white shadow-sm">
+                    <UserCheck className="size-4" strokeWidth={2.25} />
+                  </span>
+                  Today’s student attendance
+                </CardTitle>
                 <CardDescription>
                   {summary.todayStudentAttendance.present} present ·{' '}
                   {summary.todayStudentAttendance.late} late ·{' '}
@@ -446,9 +526,14 @@ export default function DashboardPage() {
             </Card>
           )}
           {summary.todayTeacherAttendance && (
-            <Card className="min-w-0">
+            <Card className="min-w-0 shadow-sm">
               <CardHeader>
-                <CardTitle>Today’s teacher attendance</CardTitle>
+                <CardTitle className="flex items-center gap-2">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-teal-600 text-white shadow-sm">
+                    <Users className="size-4" strokeWidth={2.25} />
+                  </span>
+                  Today’s teacher attendance
+                </CardTitle>
                 <CardDescription>
                   {summary.todayTeacherAttendance.present} present ·{' '}
                   {summary.todayTeacherAttendance.late} late ·{' '}
@@ -618,10 +703,13 @@ export default function DashboardPage() {
 
         <aside className="min-w-0 space-y-6">
           {summary.notifications.length > 0 && (
-            <Card>
+            <Card className="shadow-sm">
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
-                  <Bell className="size-4" /> Needs your attention
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-amber-600 text-white shadow-sm">
+                    <Bell className="size-4" strokeWidth={2.25} />
+                  </span>
+                  Needs your attention
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
@@ -634,7 +722,7 @@ export default function DashboardPage() {
 
       {/* Recent activity. */}
       {summary.activity.length > 0 && (
-        <Card>
+        <Card className="shadow-sm">
           <CardHeader>
             <CardTitle>Recent activity</CardTitle>
             <CardDescription>Latest changes from the audit log.</CardDescription>
@@ -657,13 +745,13 @@ export default function DashboardPage() {
       )}
 
       {/* Quick actions. */}
-      <Card>
+      <Card className="shadow-sm">
         <CardHeader>
           <CardTitle>Quick actions</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
           {summary.quickActions.map((action) => (
-            <Button key={action.href + action.label} asChild variant="outline" size="sm">
+            <Button key={action.href + action.label} asChild variant="outline" size="sm" className="transition-colors hover:border-accent hover:text-accent">
               <Link href={action.href}>
                 {action.label} <ArrowRight className="size-4" />
               </Link>

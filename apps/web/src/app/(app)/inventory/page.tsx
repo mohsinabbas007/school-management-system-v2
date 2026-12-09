@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, CheckCircle2, Download, Loader2, Plus } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, Loader2, Pencil, Plus, UserCheck, UserX } from 'lucide-react';
 import {
   INVENTORY_ITEM_TYPES,
   INVENTORY_ITEM_TYPE_LABELS,
@@ -19,6 +19,7 @@ import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
 import { api, ApiClient, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { itemTypeClasses, lowStockClasses } from '@/lib/inventory';
 import { useSettings } from '@/lib/settings-context';
 import { cn } from '@/lib/utils';
@@ -32,6 +33,32 @@ export default function InventoryPage() {
   const { settings } = useSettings();
   const currency = settings?.currency ?? 'USD';
   const canManage = user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN' || user?.role === 'ACCOUNTANT';
+  const { confirm, dialog } = useConfirm();
+
+  /** Phase 4 — row actions: deactivation is the delete-equivalent for items (stock history is kept). */
+  async function handleToggleActive(item: PublicInventoryItem) {
+    const reactivating = !item.isActive;
+    const ok = await confirm({
+      title: reactivating ? `Reactivate ${item.name}?` : `Deactivate ${item.name}?`,
+      description: reactivating
+        ? 'The item returns to the catalogue.'
+        : 'The item leaves the catalogue. Its stock movements and sale history are kept.',
+      confirmLabel: reactivating ? 'Reactivate' : 'Deactivate',
+      variant: reactivating ? 'default' : 'destructive',
+    });
+    if (!ok) return;
+    setNotice(null);
+    try {
+      await api.updateInventoryItem(item.id, { isActive: reactivating });
+      setNotice({ kind: 'success', message: reactivating ? `${item.name} has been reactivated.` : `${item.name} has been deactivated.` });
+      void load();
+    } catch (err) {
+      setNotice({
+        kind: 'error',
+        message: err instanceof ApiClientError ? err.message : 'Could not update the item.',
+      });
+    }
+  }
 
   const [items, setItems] = useState<PublicInventoryItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -292,6 +319,7 @@ export default function InventoryPage() {
                       <th className="px-4 py-3 font-medium">Variants</th>
                       <th className="px-4 py-3 font-medium text-right">Stock</th>
                       <th className="px-4 py-3 font-medium text-right">Value</th>
+                      <th className="px-4 py-3 text-right font-medium">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -323,6 +351,31 @@ export default function InventoryPage() {
                         </td>
                         <td className="px-4 py-3 text-right font-medium">{item.totalStock}</td>
                         <td className="px-4 py-3 text-right font-medium">{formatMoney(item.valuationMinor, currency)}</td>
+                        <td className="px-4 py-3">
+                          <div className="flex justify-end gap-1">
+                            <Button asChild variant="ghost" size="sm">
+                              <Link href={`/inventory/${item.id}`}>View</Link>
+                            </Button>
+                            {canManage && (
+                              <>
+                                <Button asChild variant="ghost" size="sm">
+                                  <Link href={`/inventory/${item.id}?edit=1`}>
+                                    <Pencil className="size-4" /> Edit
+                                  </Link>
+                                </Button>
+                                {item.isActive ? (
+                                  <Button variant="ghost" size="sm" onClick={() => void handleToggleActive(item)}>
+                                    <UserX className="size-4" /> Deactivate
+                                  </Button>
+                                ) : (
+                                  <Button variant="ghost" size="sm" onClick={() => void handleToggleActive(item)}>
+                                    <UserCheck className="size-4" /> Reactivate
+                                  </Button>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -350,6 +403,7 @@ export default function InventoryPage() {
           )}
         </CardContent>
       </Card>
+      {dialog}
     </div>
   );
 }

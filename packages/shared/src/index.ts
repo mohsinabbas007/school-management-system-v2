@@ -95,6 +95,8 @@ export type CreateUserInput = z.infer<typeof createUserSchema>;
 
 export const updateUserSchema = z
   .object({
+    // Phase 4 — email is editable from the Users page.
+    email: emailSchema.optional(),
     firstName: z.string().trim().min(1).max(100).optional(),
     lastName: z.string().trim().min(1).max(100).optional(),
     phone: z.string().trim().max(30).optional().nullable(),
@@ -266,6 +268,10 @@ export const createSubjectSchema = z.object({
   isCore: z.boolean().default(true).optional(),
 });
 export type CreateSubjectInput = z.infer<typeof createSubjectSchema>;
+
+/** Phase 4 — subjects could be created and deleted but never edited. */
+export const updateSubjectSchema = createSubjectSchema.partial();
+export type UpdateSubjectInput = z.infer<typeof updateSubjectSchema>;
 
 export const assignSubjectSchema = z.object({
   subjectId: z.string().uuid('Subject is required'),

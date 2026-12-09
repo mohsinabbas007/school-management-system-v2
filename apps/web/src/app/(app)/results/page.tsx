@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, Loader2 } from 'lucide-react';
+import { CheckCircle2, Loader2, Trash2 } from 'lucide-react';
 import {
   EXAM_STATUS_LABELS,
   EXAM_TYPE_LABELS,
@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { cn } from '@/lib/utils';
 
 type Notice = { kind: 'success' | 'error'; message: string } | null;
@@ -44,6 +45,29 @@ export default function ResultsPage() {
   const router = useRouter();
   const isStudentOrParent = user?.role === 'STUDENT' || user?.role === 'PARENT';
   const canManage = user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN';
+  const { confirm, dialog } = useConfirm();
+
+  /** Phase 4 — row actions: only DRAFT exams can be deleted (marks are never hard-deleted). */
+  async function handleDeleteExam(exam: PublicExam) {
+    const ok = await confirm({
+      title: `Delete exam “${exam.name}”?`,
+      description: 'A draft exam has no marks yet. Once an exam is open, its marks are part of the academic record and it cannot be deleted.',
+      confirmLabel: 'Delete exam',
+      variant: 'destructive',
+    });
+    if (!ok) return;
+    setNotice(null);
+    try {
+      await api.deleteExam(exam.id);
+      setNotice({ kind: 'success', message: `Exam “${exam.name}” has been deleted.` });
+      void load();
+    } catch (err) {
+      setNotice({
+        kind: 'error',
+        message: err instanceof ApiClientError ? err.message : 'Could not delete the exam.',
+      });
+    }
+  }
 
   const [exams, setExams] = useState<PublicExam[]>([]);
   const [years, setYears] = useState<YearOption[]>([]);
@@ -331,6 +355,7 @@ export default function ResultsPage() {
                     <th className="py-2 pr-3 font-medium">Dates</th>
                     <th className="py-2 pr-3 font-medium">Status</th>
                     <th className="py-2 font-medium">Subjects</th>
+                    <th className="py-2 text-right font-medium">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -355,6 +380,18 @@ export default function ResultsPage() {
                         </span>
                       </td>
                       <td className="py-2">{exam.subjects.map((s) => s.subjectCode).join(', ') || '—'}</td>
+                      <td className="py-2">
+                        <div className="flex justify-end gap-1">
+                          <Button asChild variant="ghost" size="sm">
+                            <Link href={`/results/exams/${exam.id}`}>View</Link>
+                          </Button>
+                          {canManage && exam.status === 'DRAFT' && (
+                            <Button variant="ghost" size="sm" onClick={() => void handleDeleteExam(exam)}>
+                              <Trash2 className="size-4" /> Delete
+                            </Button>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -363,6 +400,7 @@ export default function ResultsPage() {
           )}
         </CardContent>
       </Card>
+      {dialog}
     </div>
   );
 }

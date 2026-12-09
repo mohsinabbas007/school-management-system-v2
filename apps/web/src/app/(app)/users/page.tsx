@@ -384,6 +384,9 @@ function CreateUserForm({ onDone, onCancel }: { onDone: (message: string) => voi
 }
 
 const editUserFormSchema = z.object({
+  // Phase 4 — the form had no email field, so an admin's email could
+  // never be changed from the UI.
+  email: z.string().trim().email('Enter a valid email address').max(255),
   firstName: z.string().trim().min(1, 'First name is required').max(100),
   lastName: z.string().trim().min(1, 'Last name is required').max(100),
   phone: z.string().trim().max(30),
@@ -402,7 +405,7 @@ function EditUserForm({
   onCancel: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
-  const { user: currentUser, logout } = useAuth();
+  const { user: currentUser, logout, refreshUser } = useAuth();
   const isSelf = currentUser?.id === user.id;
   const {
     register,
@@ -410,13 +413,14 @@ function EditUserForm({
     formState: { errors, isSubmitting },
   } = useForm<EditUserFormInput>({
     resolver: zodResolver(editUserFormSchema),
-    defaultValues: { firstName: user.firstName, lastName: user.lastName, phone: user.phone ?? '', role: user.role, password: '' },
+    defaultValues: { email: user.email, firstName: user.firstName, lastName: user.lastName, phone: user.phone ?? '', role: user.role, password: '' },
   });
 
   async function onSubmit(values: EditUserFormInput) {
     setError(null);
     try {
       const updated = await api.updateUser(user.id, {
+        email: values.email,
         firstName: values.firstName,
         lastName: values.lastName,
         phone: values.phone.trim() || null,
@@ -434,6 +438,14 @@ function EditUserForm({
           // Storage unavailable — the logout below still happens.
         }
         await logout();
+        return;
+      }
+      // Phase 4 — changing your own email keeps the session (tokens
+      // carry the user id, not the email), but refresh the cached
+      // profile so the header shows the new address right away.
+      if (isSelf && values.email.trim().toLowerCase() !== user.email.toLowerCase()) {
+        await refreshUser();
+        onDone(`Updated ${updated.firstName} ${updated.lastName}. Your sign-in email is now ${updated.email}.`);
         return;
       }
       onDone(`Updated ${updated.firstName} ${updated.lastName}.`);
@@ -466,6 +478,12 @@ function EditUserForm({
           </Field>
           <Field label="Last name" error={errors.lastName?.message}>
             <Input {...register('lastName')} />
+          </Field>
+          <Field label="Email" error={errors.email?.message}>
+            <Input type="email" {...register('email')} />
+            {isSelf && (
+              <p className="text-xs text-muted-foreground">This becomes your new sign-in email.</p>
+            )}
           </Field>
           <Field label="Phone" error={errors.phone?.message}>
             <Input {...register('phone')} />

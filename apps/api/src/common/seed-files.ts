@@ -2,6 +2,30 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
 /**
+ * Name of the seeded school-logo asset in `prisma/seed-assets/`.
+ * The seed writes it under a storageKey ending in `-school-logo.png`
+ * (see `seedSchoolLogo` in `prisma/seed.ts`).
+ */
+export const SEEDED_LOGO_ASSET_NAME = 'qaid-e-azam-model-school-logo.png';
+
+/**
+ * Phase 3.1 — is this FileObject the seeded school logo?
+ *
+ * The seeded logo is identified by its original file name OR by its
+ * storageKey suffix. Both signals matter: the originalName can be
+ * changed by a later re-seed or rename, and the storageKey is what the
+ * seed actually generates (`branding/<uuid>-school-logo.png`). A
+ * custom-uploaded logo matches neither, so a missing custom logo is
+ * never silently replaced by the seed asset — it keeps its 404 and the
+ * UI falls back to the GraduationCap mark.
+ */
+export function isSeededLogoFile(file: { originalName: string; storageKey: string }): boolean {
+  return (
+    file.originalName === SEEDED_LOGO_ASSET_NAME || file.storageKey.endsWith('-school-logo.png')
+  );
+}
+
+/**
  * Heal a seeded file that the database still references but the disk lost.
  *
  * Render's free tier keeps the PostgreSQL database across deploys but wipes

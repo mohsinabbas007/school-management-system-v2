@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, Loader2, Plus } from 'lucide-react';
+import { AlertTriangle, Ban, Loader2, Plus } from 'lucide-react';
 import {
   INVENTORY_BILLING_TYPES,
   INVENTORY_BILLING_TYPE_LABELS,
@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
+import { useReason } from '@/components/ui/reason-dialog';
 import { chargeStatusClasses, saleStatusClasses } from '@/lib/inventory';
 import { useSettings } from '@/lib/settings-context';
 import { cn } from '@/lib/utils';
@@ -33,6 +34,24 @@ export default function SalesPage() {
   const { settings } = useSettings();
   const currency = settings?.currency ?? 'USD';
   const canManage = user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN' || user?.role === 'ACCOUNTANT';
+  const { askReason, dialog: reasonDialog } = useReason();
+
+  /** Phase 4 — row actions: voiding a completed sale needs an audited reason. */
+  async function handleVoid(s: PublicInventorySale) {
+    const reason = await askReason({
+      title: `Void sale ${s.saleNo}?`,
+      description: `${s.studentName} · ${formatMoney(s.totalMinor, currency)} · stock is returned and the sale is kept for history, marked VOID.`,
+      confirmLabel: 'Void sale',
+    });
+    if (reason === null) return;
+    setError(null);
+    try {
+      await api.voidInventorySale(s.id, { reason });
+      void load();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Could not void the sale.');
+    }
+  }
 
   const [sales, setSales] = useState<PublicInventorySale[]>([]);
   const [classes, setClasses] = useState<PublicClass[]>([]);
@@ -233,6 +252,7 @@ export default function SalesPage() {
                       <th className="px-4 py-3 font-medium">Billing</th>
                       <th className="px-4 py-3 font-medium">Status</th>
                       <th className="px-4 py-3 font-medium text-right">Total</th>
+                      <th className="px-4 py-3 text-right font-medium">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -270,6 +290,18 @@ export default function SalesPage() {
                           </span>
                         </td>
                         <td className="px-4 py-3 text-right font-medium">{formatMoney(s.totalMinor, currency)}</td>
+                        <td className="px-4 py-3">
+                          <div className="flex justify-end gap-1">
+                            <Button asChild variant="ghost" size="sm">
+                              <Link href={`/inventory/sales/${s.id}`}>View</Link>
+                            </Button>
+                            {canManage && s.status === 'COMPLETED' && (
+                              <Button variant="ghost" size="sm" onClick={() => void handleVoid(s)}>
+                                <Ban className="size-4" /> Void
+                              </Button>
+                            )}
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -297,6 +329,7 @@ export default function SalesPage() {
           )}
         </CardContent>
       </Card>
+      {reasonDialog}
     </div>
   );
 }

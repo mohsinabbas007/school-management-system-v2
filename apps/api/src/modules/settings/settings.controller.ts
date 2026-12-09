@@ -48,6 +48,12 @@ export class SettingsController {
     res.setHeader('Content-Type', file.mimeType);
     res.setHeader('Content-Length', String(file.sizeBytes));
     res.setHeader('Cache-Control', 'public, max-age=3600');
+    // Phase 4 — the logo may live in the database (no file on disk);
+    // send the bytes directly instead of streaming a file path.
+    if (file.bytes) {
+      res.send(file.bytes);
+      return;
+    }
     createReadStream(file.filePath).pipe(res);
   }
 

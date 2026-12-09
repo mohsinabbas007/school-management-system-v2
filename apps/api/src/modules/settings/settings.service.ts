@@ -1,5 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { resolveUploadsDir } from '../../common/uploads-dir';
+import {
+  SEEDED_LOGO_ASSET_NAME,
+  isSeededLogoFile,
+} from '../../common/seed-files';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
@@ -46,6 +50,37 @@ export const ALLOWED_LOGO_MIME_TYPES: Readonly<Record<string, string>> = {
 };
 export const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 
+/**
+ * Phase 3.1 — read the seeded school-logo asset from the repo.
+ *
+ * The asset lives in `prisma/seed-assets/` and ships in the deployed
+ * repo, so it survives the ephemeral-disk wipe that deletes uploaded
+ * files on Render. Candidates cover both run shapes: the compiled API
+ * (`apps/api/dist/modules/settings/`, four levels below the repo root)
+ * and the source tree (`apps/api/src/modules/settings/`, also four
+ * levels below the repo root), plus cwd-based candidates for when the
+ * process starts from the repo root (Render) or from `apps/api`
+ * (local dev / tests). Returns null when the asset cannot be found —
+ * never throws, so a missing asset degrades to the same 404 as before.
+ */
+export async function readSeedLogoAsset(): Promise<{ filePath: string; bytes: Buffer } | null> {
+  const candidates = [
+    path.resolve(__dirname, '..', '..', '..', '..', 'prisma', 'seed-assets', SEEDED_LOGO_ASSET_NAME),
+    path.join(process.cwd(), 'prisma', 'seed-assets', SEEDED_LOGO_ASSET_NAME),
+    path.join(process.cwd(), '..', 'prisma', 'seed-assets', SEEDED_LOGO_ASSET_NAME),
+    path.join(process.cwd(), '..', '..', 'prisma', 'seed-assets', SEEDED_LOGO_ASSET_NAME),
+  ];
+  for (const candidate of candidates) {
+    try {
+      const bytes = await fs.readFile(candidate);
+      return { filePath: candidate, bytes };
+    } catch {
+      // try the next candidate
+    }
+  }
+  return null;
+}
+
 /** Pure validation for the logo upload — unit-tested without HTTP. */
 export function validateLogoFile(file: { mimetype: string; size: number } | undefined): void {
   if (!file) throw new BadRequestException('No file was uploaded');
@@ -63,6 +98,18 @@ export function validateLogoFile(file: { mimetype: string; size: number } | unde
  * The school name stays "Qaid E Azam Model School" (Phase 2 seed default)
  * until an admin sets it here.
  */
+
+/**
+ * The logo bytes never leave the server through the settings JSON API —
+ * the row is served as JSON and a 2 MB Buffer would serialize huge.
+ * The logo is served separately via GET /settings/logo.
+ */
+function stripLogoData<T extends { logoData: unknown }>(row: T): Omit<T, 'logoData'> {
+  const { logoData: _logoData, ...rest } = row;
+  void _logoData;
+  return rest;
+}
+
 @Injectable()
 export class SettingsService {
   private readonly uploadsDir: string;
@@ -95,7 +142,7 @@ export class SettingsService {
   }
 
   async getFull() {
-    return this.requireSettings();
+    return stripLogoData(await this.requireSettings());
   }
 
   async update(actorId: string, input: UpdateSettingsInput) {
@@ -104,20 +151,64 @@ export class SettingsService {
       where: { id: settings.id },
       data: { ...input, updatedById: actorId },
     });
-    return updated;
+    return stripLogoData(updated);
   }
 
-  /** The stored logo file for the public GET /settings/logo route. */
+  /**
+   * The stored logo for the public GET /settings/logo route.
+   *
+   * Phase 4 — priority order: (1) the logo bytes stored in the database
+   * (they survive Render's ephemeral-disk wipe, which is why a
+   * custom-uploaded logo used to disappear on every restart); (2) the
+   * FileObject on disk; (3) the seeded-asset fallback for the seeded
+   * logo (Phase 3.1); otherwise 404.
+   */
   async getLogo(): Promise<DownloadableFile> {
     const settings = await this.requireSettings();
+    if (settings.logoData && settings.logoMimeType) {
+      let fileName = 'school-logo';
+      if (settings.logoFileId) {
+        const file = await this.prisma.fileObject.findUnique({ where: { id: settings.logoFileId } });
+        if (file) fileName = file.originalName;
+      }
+      return {
+        filePath: '',
+        bytes: Buffer.from(settings.logoData),
+        fileName,
+        mimeType: settings.logoMimeType,
+        sizeBytes: settings.logoData.length,
+      };
+    }
     if (!settings.logoFileId) throw new NotFoundException('No school logo has been uploaded');
     const file = await this.prisma.fileObject.findUnique({ where: { id: settings.logoFileId } });
     if (!file) throw new NotFoundException('No school logo has been uploaded');
     const filePath = path.join(this.uploadsDir, file.storageKey);
-    await fs.access(filePath).catch(() => {
-      throw new NotFoundException('The stored logo file is missing');
-    });
-    return { filePath, fileName: file.originalName, mimeType: file.mimeType, sizeBytes: file.sizeBytes };
+    const storedExists = await fs
+      .access(filePath)
+      .then(() => true)
+      .catch(() => false);
+    if (storedExists) {
+      return { filePath, fileName: file.originalName, mimeType: file.mimeType, sizeBytes: file.sizeBytes };
+    }
+    // Phase 3.1 — the stored file is gone (Render wipes the API disk on
+    // every redeploy while the database survives). When the record is
+    // the seeded school logo, serve the seed asset from the repo instead
+    // of 404ing: the asset ships with the deploy, so the logo works
+    // regardless of whether the seed heal restored the file. A missing
+    // custom-uploaded logo keeps the 404 — the web falls back to the
+    // GraduationCap icon — and a missing asset degrades to the 404 too.
+    if (isSeededLogoFile(file)) {
+      const asset = await readSeedLogoAsset();
+      if (asset) {
+        return {
+          filePath: asset.filePath,
+          fileName: file.originalName,
+          mimeType: 'image/png',
+          sizeBytes: asset.bytes.length,
+        };
+      }
+    }
+    throw new NotFoundException('The stored logo file is missing');
   }
 
   async uploadLogo(
@@ -142,9 +233,12 @@ export class SettingsService {
             uploadedById: actorId,
           },
         });
+        // Phase 4 — the bytes also go in the database, so the logo
+        // survives the ephemeral-disk wipe on Render restarts. The disk
+        // copy and FileObject stay as a lower-priority fallback.
         await tx.schoolSettings.update({
           where: { id: settings.id },
-          data: { logoFileId: fileObject.id, updatedById: actorId },
+          data: { logoFileId: fileObject.id, logoData: Buffer.from(file.buffer), logoMimeType: file.mimetype, updatedById: actorId },
         });
         return fileObject;
       });
@@ -164,10 +258,10 @@ export class SettingsService {
 
   async deleteLogo(actorId: string): Promise<void> {
     const settings = await this.requireSettings();
-    if (!settings.logoFileId) throw new NotFoundException('No school logo has been uploaded');
+    if (!settings.logoFileId && !settings.logoData) throw new NotFoundException('No school logo has been uploaded');
     await this.prisma.schoolSettings.update({
       where: { id: settings.id },
-      data: { logoFileId: null, updatedById: actorId },
+      data: { logoFileId: null, logoData: null, logoMimeType: null, updatedById: actorId },
     });
     await this.audit.write({
       actorId,

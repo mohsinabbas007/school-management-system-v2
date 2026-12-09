@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, Loader2, Plus } from 'lucide-react';
+import { AlertTriangle, Ban, Loader2, Plus } from 'lucide-react';
 import {
   PURCHASE_STATUSES,
   PURCHASE_STATUS_LABELS,
@@ -19,6 +19,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
+import { useReason } from '@/components/ui/reason-dialog';
 import { purchaseStatusClasses } from '@/lib/inventory';
 import { useSettings } from '@/lib/settings-context';
 import { cn } from '@/lib/utils';
@@ -30,6 +31,24 @@ export default function PurchasesPage() {
   const { settings } = useSettings();
   const currency = settings?.currency ?? 'USD';
   const canManage = user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN' || user?.role === 'ACCOUNTANT';
+  const { askReason, dialog: reasonDialog } = useReason();
+
+  /** Phase 4 — row actions: cancelling a pending purchase needs an audited reason. */
+  async function handleCancel(p: PublicPurchase) {
+    const reason = await askReason({
+      title: `Cancel purchase ${p.purchaseNo}?`,
+      description: `${p.vendorName} · ${formatMoney(p.totalMinor, currency)} · a cancelled purchase never reaches stock.`,
+      confirmLabel: 'Cancel purchase',
+    });
+    if (reason === null) return;
+    setError(null);
+    try {
+      await api.cancelPurchase(p.id, reason);
+      void load();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Could not cancel the purchase.');
+    }
+  }
 
   const [purchases, setPurchases] = useState<PublicPurchase[]>([]);
   const [vendors, setVendors] = useState<PublicVendor[]>([]);
@@ -207,6 +226,7 @@ export default function PurchasesPage() {
                       <th className="px-4 py-3 font-medium">Items</th>
                       <th className="px-4 py-3 font-medium">Status</th>
                       <th className="px-4 py-3 font-medium text-right">Total</th>
+                      <th className="px-4 py-3 text-right font-medium">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -229,6 +249,18 @@ export default function PurchasesPage() {
                           </span>
                         </td>
                         <td className="px-4 py-3 text-right font-medium">{formatMoney(p.totalMinor, currency)}</td>
+                        <td className="px-4 py-3">
+                          <div className="flex justify-end gap-1">
+                            <Button asChild variant="ghost" size="sm">
+                              <Link href={`/inventory/purchases/${p.id}`}>View</Link>
+                            </Button>
+                            {canManage && p.status === 'PENDING' && (
+                              <Button variant="ghost" size="sm" onClick={() => void handleCancel(p)}>
+                                <Ban className="size-4" /> Cancel
+                              </Button>
+                            )}
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -256,6 +288,7 @@ export default function PurchasesPage() {
           )}
         </CardContent>
       </Card>
+      {reasonDialog}
     </div>
   );
 }

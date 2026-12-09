@@ -5,8 +5,11 @@
  * (including the Pakistan preset values and a bad currency code),
  * role scoping (teachers get 403), logo upload/download/removal, and
  * upload validation (non-image rejected, oversized rejected).
+ * Phase 3.1 — logo fallback: GET /settings/logo serves the seed asset
+ * when the seeded logo file is missing from disk.
  */
 import { execSync } from 'node:child_process';
+import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { Algorithm, hash } from '@node-rs/argon2';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
@@ -197,5 +200,75 @@ describe('Settings (e2e)', () => {
       .set('Authorization', `Bearer ${teacherToken}`)
       .attach('file', TINY_PNG, { filename: 'logo.png', contentType: 'image/png' })
       .expect(403);
+  });
+
+  it('Phase 3.1 — GET /settings/logo serves the seed asset when the seeded logo file is missing from disk', async () => {
+    // Simulate Render's ephemeral disk: the database still points at the
+    // seeded logo, but no file exists under UPLOADS_DIR for that key.
+    const admin = await prisma.user.findUniqueOrThrow({ where: { email: ADMIN.email } });
+    const fileObject = await prisma.fileObject.create({
+      data: {
+        storageKey: 'branding/e2e-fallback-school-logo.png',
+        originalName: 'qaid-e-azam-model-school-logo.png',
+        mimeType: 'image/png',
+        sizeBytes: 356579,
+        uploadedById: admin.id,
+      },
+    });
+    const settings = await prisma.schoolSettings.findFirstOrThrow();
+    await prisma.schoolSettings.update({
+      where: { id: settings.id },
+      data: { logoFileId: fileObject.id },
+    });
+
+    const logo = await http.get('/api/v1/settings/logo').expect(200);
+    expect(logo.headers['content-type']).toBe('image/png');
+    expect(Number(logo.headers['content-length'])).toBe(356579);
+    // PNG magic bytes — the response is the real seed asset, not a 404 page.
+    expect(Buffer.from(logo.body).subarray(0, 8)).toEqual(
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    );
+
+    // Clean up so later suites see a logo-free state.
+    await http
+      .delete('/api/v1/settings/logo')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+  });
+
+  it('Phase 4 — an uploaded logo survives the stored file being wiped (database copy)', async () => {
+    const upload = await http
+      .post('/api/v1/settings/logo')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .attach('file', TINY_PNG, { filename: 'custom-logo.png', contentType: 'image/png' })
+      .expect(201);
+    expect(upload.body.hasLogo).toBe(true);
+
+    // Simulate Render's ephemeral disk: delete the stored file. The
+    // database copy must keep serving the logo anyway.
+    const settings = await prisma.schoolSettings.findFirstOrThrow();
+    const fileObject = await prisma.fileObject.findUniqueOrThrow({
+      where: { id: settings.logoFileId as string },
+    });
+    await fs.unlink(path.join(__dirname, '..', 'uploads', fileObject.storageKey));
+
+    const logo = await http.get('/api/v1/settings/logo').expect(200);
+    expect(logo.headers['content-type']).toBe('image/png');
+    expect(Number(logo.headers['content-length'])).toBe(TINY_PNG.length);
+    expect(Buffer.from(logo.body)).toEqual(TINY_PNG);
+
+    // The settings API never leaks the stored bytes.
+    const full = await http
+      .get('/api/v1/settings')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(full.body).not.toHaveProperty('logoData');
+
+    // Clean up.
+    await http
+      .delete('/api/v1/settings/logo')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    await http.get('/api/v1/settings/logo').expect(404);
   });
 });

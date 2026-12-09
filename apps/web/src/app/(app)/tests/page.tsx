@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import type { PublicClass, PublicOnlineTest, PublicSubject } from '@sms/shared';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -13,7 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
 import { formatDateTime, onlineTestStatusClasses, testAttemptStatusClasses } from '@/lib/online-tests';
-import { AlertTriangle, ClipboardList, Plus } from 'lucide-react';
+import { AlertTriangle, ClipboardList, Pencil, Plus, Trash2 } from 'lucide-react';
 
 const selectClass =
   'flex h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm';
@@ -88,6 +89,25 @@ export default function TestsListPage() {
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const staff = isStaff(user?.role);
   const student = user?.role === 'STUDENT';
+  const { confirm, dialog } = useConfirm();
+
+  /** Phase 4 — row actions: only DRAFT tests can be deleted (published tests keep their attempts). */
+  async function handleDelete(t: PublicOnlineTest) {
+    const ok = await confirm({
+      title: `Delete test “${t.title}”?`,
+      description: 'A draft test has no attempts yet, so deleting it loses nothing. Published tests cannot be deleted.',
+      confirmLabel: 'Delete test',
+      variant: 'destructive',
+    });
+    if (!ok) return;
+    setError(null);
+    try {
+      await api.deleteOnlineTest(t.id);
+      void load();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Could not delete the test.');
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -243,6 +263,18 @@ export default function TestsListPage() {
                                 <Button size="sm" variant="outline">Reports</Button>
                               </Link>
                             )}
+                            {staff && t.effectiveStatus === 'DRAFT' && (
+                              <>
+                                <Button asChild size="sm" variant="ghost">
+                                  <Link href={`/tests/${t.id}`}>
+                                    <Pencil className="size-4" /> Edit
+                                  </Link>
+                                </Button>
+                                <Button size="sm" variant="ghost" onClick={() => void handleDelete(t)}>
+                                  <Trash2 className="size-4" /> Delete
+                                </Button>
+                              </>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -262,6 +294,7 @@ export default function TestsListPage() {
           )}
         </CardContent>
       </Card>
+      {dialog}
     </div>
   );
 }

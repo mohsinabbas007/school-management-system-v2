@@ -2,17 +2,19 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
-import { Download, Loader2, Plus, Trash2, Upload } from 'lucide-react';
+import { useParams, useRouter } from 'next/navigation';
+import { Download, Loader2, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import {
   LEAVE_STATUS_LABELS,
   PAYSLIP_STATUS_LABELS,
+  TEACHER_STATUSES,
   TEACHER_STATUS_LABELS,
   formatMoney,
   type PublicClass,
   type PublicSubject,
   type PublicTeacherDetail,
   type SalaryComponentType,
+  type TeacherStatus,
 } from '@sms/shared';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -42,6 +44,7 @@ interface ComponentRow {
 export default function TeacherDetailPage() {
   const params = useParams<{ id: string }>();
   const id = params.id;
+  const router = useRouter();
   const { user } = useAuth();
   const { settings } = useSettings();
   const currency = settings?.currency ?? 'USD';
@@ -56,6 +59,84 @@ export default function TeacherDetailPage() {
   const { success } = useToast();
   const [photoNonce, setPhotoNonce] = useState(0);
   const [photoUploading, setPhotoUploading] = useState(false);
+
+  // Phase 4 — teacher profile edit (the detail page had no edit UI at
+  // all; designation, joining date, bank details and status are edited
+  // here. Email and phone belong to the linked user account and are
+  // managed under Users.)
+  const [showEdit, setShowEdit] = useState(false);
+  const [editDesignation, setEditDesignation] = useState('');
+  const [editDateOfJoining, setEditDateOfJoining] = useState('');
+  const [editBankDetails, setEditBankDetails] = useState('');
+  const [editStatus, setEditStatus] = useState<TeacherStatus>('ACTIVE');
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  function openEdit() {
+    if (!teacher) return;
+    setEditDesignation(teacher.designation);
+    setEditDateOfJoining(teacher.dateOfJoining);
+    setEditBankDetails(teacher.bankDetails ?? '');
+    setEditStatus(teacher.status);
+    setShowEdit(true);
+  }
+
+  async function handleSaveEdit() {
+    if (!teacher) return;
+    setSavingEdit(true);
+    setNotice(null);
+    try {
+      const updated = await api.updateTeacher(teacher.id, {
+        designation: editDesignation.trim(),
+        dateOfJoining: editDateOfJoining,
+        bankDetails: editBankDetails.trim() || null,
+        status: editStatus,
+      });
+      setTeacher((prev) =>
+        prev
+          ? {
+              ...prev,
+              designation: updated.designation,
+              dateOfJoining: updated.dateOfJoining,
+              // The update response is the list shape (no bank details), so keep the saved value.
+              bankDetails: editBankDetails.trim() || null,
+              status: updated.status,
+            }
+          : prev,
+      );
+      setShowEdit(false);
+      setNotice({ kind: 'success', message: 'Teacher profile updated.' });
+    } catch (err) {
+      setNotice({
+        kind: 'error',
+        message: err instanceof ApiClientError ? err.message : 'Could not update the teacher.',
+      });
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  /** Phase 4 — soft-delete only: history is kept, the login is untouched. */
+  async function handleDelete() {
+    if (!teacher) return;
+    const ok = await confirm({
+      title: `Remove ${teacher.firstName} ${teacher.lastName}?`,
+      description:
+        'The profile leaves rosters and payroll. Payslips, attendance and leave history are kept. The login is untouched — deactivate it separately in Users.',
+      confirmLabel: 'Remove teacher',
+      variant: 'destructive',
+    });
+    if (!ok) return;
+    try {
+      await api.deleteTeacher(teacher.id);
+      success('Teacher removed.');
+      router.push('/teachers');
+    } catch (err) {
+      setNotice({
+        kind: 'error',
+        message: err instanceof ApiClientError ? err.message : 'Could not remove the teacher.',
+      });
+    }
+  }
 
   const loadPhoto = useCallback(() => api.downloadTeacherPhoto(id), [id, photoNonce]);
 
@@ -98,6 +179,20 @@ export default function TeacherDetailPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Phase 4 — the Teachers list links here with ?edit=1 to open the
+  // profile edit form straight away. Read from window (client-only
+  // effect) so no Suspense boundary is needed at build time.
+  useEffect(() => {
+    if (teacher && new URLSearchParams(window.location.search).get('edit') === '1' && !showEdit) {
+      setEditDesignation(teacher.designation);
+      setEditDateOfJoining(teacher.dateOfJoining);
+      setEditBankDetails(teacher.bankDetails ?? '');
+      setEditStatus(teacher.status);
+      setShowEdit(true);
+    }
+    // Only the first load opens the form.
+  }, [teacher]);
 
   useEffect(() => {
     api.listClasses().then(setClasses).catch(() => undefined);
@@ -315,6 +410,16 @@ export default function TeacherDetailPage() {
             {TEACHER_STATUS_LABELS[teacher.status]}
           </span>
           <PrintButton label="Print profile" />
+          {canManage && (
+            <Button variant="outline" onClick={() => (showEdit ? setShowEdit(false) : openEdit())}>
+              <Pencil className="size-4" /> {showEdit ? 'Cancel edit' : 'Edit profile'}
+            </Button>
+          )}
+          {canManage && (
+            <Button variant="outline" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => void handleDelete()}>
+              <Trash2 className="size-4" /> Remove
+            </Button>
+          )}
         </div>
       </div>
 
@@ -334,6 +439,64 @@ export default function TeacherDetailPage() {
             <CardTitle>Profile</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-sm">
+            {showEdit && (
+              <div className="space-y-3 rounded-md border bg-muted/30 p-4">
+                <div className="space-y-1">
+                  <Label htmlFor="edit-designation">Designation</Label>
+                  <Input
+                    id="edit-designation"
+                    value={editDesignation}
+                    onChange={(e) => setEditDesignation(e.target.value)}
+                  />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <Label htmlFor="edit-date-of-joining">Date of joining</Label>
+                    <Input
+                      id="edit-date-of-joining"
+                      type="date"
+                      value={editDateOfJoining}
+                      onChange={(e) => setEditDateOfJoining(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="edit-status">Status</Label>
+                    <select
+                      id="edit-status"
+                      className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+                      value={editStatus}
+                      onChange={(e) => setEditStatus(e.target.value as TeacherStatus)}
+                    >
+                      {TEACHER_STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {TEACHER_STATUS_LABELS[s]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="edit-bank-details">Bank details</Label>
+                  <Input
+                    id="edit-bank-details"
+                    value={editBankDetails}
+                    onChange={(e) => setEditBankDetails(e.target.value)}
+                    placeholder="Account title, number, bank"
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Email and phone belong to the linked user account — change them under Users.
+                </p>
+                <div className="flex gap-2">
+                  <Button size="sm" disabled={savingEdit || !editDesignation.trim() || !editDateOfJoining} onClick={() => void handleSaveEdit()}>
+                    {savingEdit && <Loader2 className="size-4 animate-spin" />} Save changes
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setShowEdit(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
             <div className="flex items-start gap-4">
               <ProfilePhoto
                 loadPhoto={loadPhoto}

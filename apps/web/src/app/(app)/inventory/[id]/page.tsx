@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { AlertTriangle, CheckCircle2, Loader2, Plus } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Loader2, Pencil, Plus } from 'lucide-react';
 import {
+  INVENTORY_ITEM_TYPES,
   INVENTORY_ITEM_TYPE_LABELS,
   STOCK_MOVEMENT_TYPE_LABELS,
   formatMoney,
+  type InventoryItemType,
   type Paginated,
   type PublicInventoryItem,
   type PublicStockMovement,
@@ -217,6 +219,56 @@ export default function InventoryItemPage() {
     }
   }
 
+  // Phase 4 — item edit (name/type/category/description). The page only
+  // edited variant prices before; the item itself could not be changed.
+  const [showEdit, setShowEdit] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editType, setEditType] = useState<InventoryItemType>('OTHER');
+  const [editCategory, setEditCategory] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [savingItemEdit, setSavingItemEdit] = useState(false);
+
+  function openEdit() {
+    if (!item) return;
+    setEditName(item.name);
+    setEditType(item.type);
+    setEditCategory(item.category ?? '');
+    setEditDescription(item.description ?? '');
+    setShowEdit(true);
+  }
+
+  // The Inventory list links here with ?edit=1 to open the edit form.
+  useEffect(() => {
+    if (item && new URLSearchParams(window.location.search).get('edit') === '1' && !showEdit) {
+      openEdit();
+    }
+    // Only the first load opens the form.
+  }, [item]);
+
+  async function handleSaveEdit() {
+    if (!item) return;
+    setSavingItemEdit(true);
+    setNotice(null);
+    try {
+      const updated = await api.updateInventoryItem(item.id, {
+        name: editName.trim(),
+        type: editType,
+        category: editCategory.trim() || null,
+        description: editDescription.trim() || null,
+      });
+      setItem(updated);
+      setShowEdit(false);
+      setNotice({ kind: 'success', message: 'Item updated.' });
+    } catch (err) {
+      setNotice({
+        kind: 'error',
+        message: err instanceof ApiClientError ? err.message : 'Could not update the item.',
+      });
+    } finally {
+      setSavingItemEdit(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-16" role="status">
@@ -249,12 +301,67 @@ export default function InventoryItemPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           {canManage && (
-            <Button variant="outline" onClick={() => void handleToggleActive()}>
-              {item.isActive ? 'Deactivate' : 'Reactivate'}
-            </Button>
+            <>
+              <Button variant="outline" onClick={() => (showEdit ? setShowEdit(false) : openEdit())}>
+                <Pencil className="size-4" /> {showEdit ? 'Cancel edit' : 'Edit item'}
+              </Button>
+              <Button variant="outline" onClick={() => void handleToggleActive()}>
+                {item.isActive ? 'Deactivate' : 'Reactivate'}
+              </Button>
+            </>
           )}
         </div>
       </div>
+
+      {showEdit && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Edit item</CardTitle>
+            <CardDescription>Name, type, category and description. Stock is derived from movements and is not edited here.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="edit-item-name">Name</Label>
+                <Input id="edit-item-name" value={editName} onChange={(e) => setEditName(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="edit-item-type">Type</Label>
+                <select
+                  id="edit-item-type"
+                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+                  value={editType}
+                  onChange={(e) => setEditType(e.target.value as InventoryItemType)}
+                >
+                  {INVENTORY_ITEM_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {INVENTORY_ITEM_TYPE_LABELS[t]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="edit-item-category">Category</Label>
+                <Input id="edit-item-category" value={editCategory} onChange={(e) => setEditCategory(e.target.value)} placeholder="e.g. Uniforms" />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="edit-item-description">Description</Label>
+                <Input id="edit-item-description" value={editDescription} onChange={(e) => setEditDescription(e.target.value)} />
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" disabled={savingItemEdit || !editName.trim()} onClick={() => void handleSaveEdit()}>
+                {savingItemEdit && <Loader2 className="size-4 animate-spin" />} Save changes
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setShowEdit(false)}>
+                Cancel
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {notice && (
         <Alert variant={notice.kind === 'error' ? 'destructive' : 'default'}>

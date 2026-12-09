@@ -11,9 +11,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { PageHeader } from '@/components/ui/page-header';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { api, ApiClientError, settingsLogoUrl } from '@/lib/api-client';
+import { api, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
-import { useSettings } from '@/lib/settings-context';
+import { useSchoolLogo, useSettings } from '@/lib/settings-context';
 
 type Notice = { kind: 'success' | 'error'; message: string } | null;
 
@@ -56,6 +56,9 @@ interface FullSettings {
 export default function SettingsPage() {
   const { user } = useAuth();
   const { settings: publicSettings, refreshSettings } = useSettings();
+  // Phase 4 — the versioned URL busts a cached 404 after a fresh upload;
+  // the old raw settingsLogoUrl() could keep showing the stale failure.
+  const logoUrl = useSchoolLogo();
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<Notice>(null);
   const [logoBusy, setLogoBusy] = useState(false);
@@ -229,10 +232,10 @@ export default function SettingsPage() {
             <div className="space-y-2">
               <Label>School logo</Label>
               <div className="flex items-center gap-4">
-                {hasLogo ? (
+                {hasLogo && logoUrl ? (
                   <img
                     key={logoKey}
-                    src={settingsLogoUrl()}
+                    src={logoUrl}
                     alt="School logo"
                     className="size-20 rounded-xl border bg-white object-contain p-1"
                   />

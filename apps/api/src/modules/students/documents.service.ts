@@ -33,6 +33,8 @@ export interface UploadedDocument {
 
 export interface DownloadableFile {
   filePath: string;
+  /** In-memory bytes (Phase 4 — school logo stored in the database). When set, the controller sends these instead of streaming filePath. */
+  bytes?: Buffer;
   fileName: string;
   mimeType: string;
   sizeBytes: number;
@@ -108,7 +110,6 @@ export class DocumentsService {
     const student = await this.prisma.student.findFirst({ where: { id: studentId, deletedAt: null } });
     if (!student) throw new NotFoundException('Student not found');
 
-    const ext = ALLOWED_DOCUMENT_MIME_TYPES[file.mimetype];
     const safeName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
     const storageKey = `students/${studentId}/${randomUUID()}-${safeName}`;
     const filePath = path.join(this.uploadsDir, storageKey);

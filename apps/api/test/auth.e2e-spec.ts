@@ -256,6 +256,48 @@ describe('Auth (e2e)', () => {
     await http.post('/api/v1/auth/login').send(ADMIN).expect(200);
   });
 
+  it('Phase 4 — lets a Super Admin change their email, and refuses a duplicate', async () => {
+    const login = await http.post('/api/v1/auth/login').send(ADMIN).expect(200);
+    const token = login.body.accessToken as string;
+    const adminRow = await prisma.user.findUniqueOrThrow({ where: { email: ADMIN.email } });
+    const NEW_EMAIL = 'principal@school.local';
+
+    // A duplicate address is refused.
+    await http
+      .patch(`/api/v1/users/${adminRow.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ email: TEACHER.email })
+      .expect(409);
+
+    // The email change sticks; the old address stops working and the new
+    // one signs in with the same password.
+    const edited = await http
+      .patch(`/api/v1/users/${adminRow.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ email: NEW_EMAIL })
+      .expect(200);
+    expect(edited.body.email).toBe(NEW_EMAIL);
+    const reloaded = await prisma.user.findUniqueOrThrow({ where: { email: NEW_EMAIL } });
+    expect(reloaded.id).toBe(adminRow.id);
+    await http.post('/api/v1/auth/login').send(ADMIN).expect(401);
+    await http
+      .post('/api/v1/auth/login')
+      .send({ email: NEW_EMAIL, password: ADMIN.password })
+      .expect(200);
+
+    // Restore the seed email for the rest of the suite.
+    const login2 = await http
+      .post('/api/v1/auth/login')
+      .send({ email: NEW_EMAIL, password: ADMIN.password })
+      .expect(200);
+    await http
+      .patch(`/api/v1/users/${adminRow.id}`)
+      .set('Authorization', `Bearer ${login2.body.accessToken as string}`)
+      .send({ email: ADMIN.email })
+      .expect(200);
+    await http.post('/api/v1/auth/login').send(ADMIN).expect(200);
+  });
+
   it('changes password and invalidates other sessions', async () => {
     const login = await http.post('/api/v1/auth/login').send(TEACHER).expect(200);
     const token = login.body.accessToken as string;

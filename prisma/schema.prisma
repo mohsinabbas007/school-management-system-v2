@@ -241,6 +241,14 @@ model SchoolSettings {
   id             String   @id @default(uuid()) @db.Uuid
   schoolName     String   @default("[School Name]")
   logoFileId     String?  @db.Uuid
+  /// Phase 4 — the logo bytes live in the database so the school logo
+  /// survives Render's ephemeral disk (the free tier wipes the uploads
+  /// folder on every restart, which is why custom-uploaded logos kept
+  /// disappearing). Max 2 MB, the same limit as the upload validation.
+  /// getLogo() serves these bytes first; the FileObject/disk copy and
+  /// the seeded-asset fallback stay as lower-priority fallbacks.
+  logoData       Bytes?
+  logoMimeType   String?
   /// School contact details (Phase 2) — shown on invoices, receipts and
   /// print headers. All optional; empty until an admin fills them in.
   address        String?

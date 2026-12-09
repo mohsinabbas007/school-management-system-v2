@@ -44,7 +44,7 @@ import { Prisma, PrismaClient, Role } from '@prisma/client';
 import { Algorithm, hash } from '@node-rs/argon2';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { computePayslip } from '../apps/api/src/modules/teachers/teachers.payroll';
-import { ensureSeedFileOnDisk } from '../apps/api/src/common/seed-files';
+import { ensureSeedFileOnDisk, isSeededLogoFile } from '../apps/api/src/common/seed-files';
 
 const prisma = new PrismaClient();
 
@@ -269,6 +269,12 @@ type SeedStudent = {
  * missing file is restored from the seed asset under the SAME storageKey,
  * so the existing record stays valid. A custom-uploaded logo cannot be
  * restored from the asset — that case is logged and left for re-upload.
+ *
+ * Phase 3.1 — the heal condition is broadened (originalName OR the
+ * `-school-logo.png` storageKey suffix), and the API itself now falls
+ * back to serving the seed asset in `SettingsService.getLogo()` when
+ * the stored file is missing, so the logo works even if the heal does
+ * not run or does not take effect on a deploy.
  */
 async function readLogoAsset(): Promise<Buffer | null> {
   const assetName = 'qaid-e-azam-model-school-logo.png';
@@ -308,7 +314,12 @@ async function seedSchoolLogo(adminId: string): Promise<void> {
         .then(() => true)
         .catch(() => false);
       if (!existsOnDisk) {
-        if (file.originalName === assetName) {
+        // Phase 3.1 — the seeded logo is identified by originalName OR
+        // by its storageKey suffix (`branding/<uuid>-school-logo.png`),
+        // so a heal is not missed when the name was changed. A
+        // custom-uploaded logo matches neither and cannot be rebuilt
+        // from the seed asset.
+        if (isSeededLogoFile(file)) {
           const status = await ensureSeedFileOnDisk(uploadsDir, file.storageKey, async () => {
             const bytes = await readLogoAsset();
             if (!bytes) throw new Error('School logo seed asset not found — cannot restore the logo file.');
@@ -323,6 +334,22 @@ async function seedSchoolLogo(adminId: string): Promise<void> {
           console.log(
             '  School logo : custom logo file is missing on disk — re-upload it in Settings',
           );
+        }
+      }
+      // Phase 4 — backfill the database copy of the SEEDED logo so the
+      // logo survives the ephemeral-disk wipe even if the file heal
+      // above did not run. Only the seeded logo is backfilled from the
+      // asset: a custom-uploaded logo's bytes are unknowable here, and
+      // from Phase 4 uploads persist their bytes in the database
+      // themselves, so this branch only fires for pre-Phase-4 seeds.
+      if (!settings.logoData && isSeededLogoFile(file)) {
+        const assetBytes = await readLogoAsset();
+        if (assetBytes) {
+          await prisma.schoolSettings.update({
+            where: { id: settings.id },
+            data: { logoData: assetBytes, logoMimeType: 'image/png' },
+          });
+          console.log('  School logo : database copy backfilled from seed asset');
         }
       }
       return;
@@ -348,7 +375,9 @@ async function seedSchoolLogo(adminId: string): Promise<void> {
   });
   await prisma.schoolSettings.update({
     where: { id: settings.id },
-    data: { logoFileId: fileObject.id },
+    // Phase 4 — the bytes go in the database too, so the seeded logo
+    // survives the ephemeral-disk wipe from the very first seed.
+    data: { logoFileId: fileObject.id, logoData: bytes, logoMimeType: 'image/png' },
   });
   console.log('  School logo : Qaid E Azam Model School logo seeded');
 }

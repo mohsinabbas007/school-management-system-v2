@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, CheckCircle2, Download, Loader2, Plus } from 'lucide-react';
+import { AlertTriangle, Ban, CheckCircle2, Download, Loader2, Plus } from 'lucide-react';
 import {
   EXPENSE_STATUS_LABELS,
   EXPENSE_STATUSES,
@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
 import { api, ApiClient, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
+import { useReason } from '@/components/ui/reason-dialog';
 import { expenseStatusClasses } from '@/lib/expenses';
 import { useSettings } from '@/lib/settings-context';
 import { cn } from '@/lib/utils';
@@ -34,6 +35,28 @@ export default function ExpensesPage() {
   const { settings } = useSettings();
   const currency = settings?.currency ?? 'USD';
   const canRecord = user?.role === 'SUPER_ADMIN' || user?.role === 'ACCOUNTANT';
+  const { askReason, dialog: reasonDialog } = useReason();
+
+  /** Phase 4 — row actions: voiding needs an audited reason (see ReasonDialog). */
+  async function handleVoid(e: PublicExpense) {
+    const reason = await askReason({
+      title: 'Void this expense?',
+      description: `${e.description} · ${formatMoney(e.amountMinor, currency)} · the record and its receipt are kept for history, marked VOID.`,
+      confirmLabel: 'Void expense',
+    });
+    if (reason === null) return;
+    setNotice(null);
+    try {
+      await api.voidExpense(e.id, reason);
+      setNotice({ kind: 'success', message: 'Expense has been voided.' });
+      void load();
+    } catch (err) {
+      setNotice({
+        kind: 'error',
+        message: err instanceof ApiClientError ? err.message : 'Could not void the expense.',
+      });
+    }
+  }
 
   const [categories, setCategories] = useState<PublicExpenseCategory[]>([]);
   const [vendors, setVendors] = useState<PublicVendor[]>([]);
@@ -310,6 +333,7 @@ export default function ExpensesPage() {
                       <th className="px-4 py-3 font-medium">Method</th>
                       <th className="px-4 py-3 font-medium">Status</th>
                       <th className="px-4 py-3 font-medium text-right">Amount</th>
+                      <th className="px-4 py-3 text-right font-medium">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -333,8 +357,20 @@ export default function ExpensesPage() {
                           </span>
                         </td>
                         <td className="px-4 py-3 text-right font-medium">{formatMoney(e.amountMinor, currency)}</td>
+                        <td className="px-4 py-3">
+                          <div className="flex justify-end gap-1">
+                            <Button asChild variant="ghost" size="sm">
+                              <Link href={`/expenses/${e.id}`}>View</Link>
+                            </Button>
+                            {canRecord && e.status !== 'VOID' && (
+                              <Button variant="ghost" size="sm" onClick={() => void handleVoid(e)}>
+                                <Ban className="size-4" /> Void
+                              </Button>
+                            )}
+                          </div>
+                        </td>
                       </tr>
-                    ))}
+                    ))} 
                   </tbody>
                 </table>
               </div>
@@ -360,6 +396,7 @@ export default function ExpensesPage() {
           )}
         </CardContent>
       </Card>
+      {reasonDialog}
     </div>
   );
 }

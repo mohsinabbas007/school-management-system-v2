@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, CheckCircle2, Loader2, Plus, Search } from 'lucide-react';
+import { AlertTriangle, Ban, CheckCircle2, Loader2, Plus, Search } from 'lucide-react';
 import {
   formatMoney,
   INVOICE_STATUSES,
@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
+import { useReason } from '@/components/ui/reason-dialog';
 import { invoiceStatusClasses } from '@/lib/fees';
 import { useSettings } from '@/lib/settings-context';
 import { cn } from '@/lib/utils';
@@ -38,6 +39,28 @@ export default function InvoicesPage() {
   const currency = settings?.currency ?? 'USD';
   const canManage =
     user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN' || user?.role === 'ACCOUNTANT';
+  const { askReason, dialog: reasonDialog } = useReason();
+
+  /** Phase 4 — row actions: voiding needs an audited reason (see ReasonDialog). */
+  async function handleVoid(inv: PublicInvoice) {
+    const reason = await askReason({
+      title: `Void invoice ${inv.invoiceNo}?`,
+      description: `${inv.student.firstName} ${inv.student.lastName} · ${formatMoney(inv.totalMinor, currency)} · the invoice is kept for history, marked VOID.`,
+      confirmLabel: 'Void invoice',
+    });
+    if (reason === null) return;
+    setNotice(null);
+    try {
+      await api.voidInvoice(inv.id, reason);
+      setNotice({ kind: 'success', message: `Invoice ${inv.invoiceNo} has been voided.` });
+      void loadInvoices();
+    } catch (err) {
+      setNotice({
+        kind: 'error',
+        message: err instanceof ApiClientError ? err.message : 'Could not void the invoice.',
+      });
+    }
+  }
 
   const [classes, setClasses] = useState<PublicClass[]>([]);
   const [invoices, setInvoices] = useState<PublicInvoice[]>([]);
@@ -345,6 +368,7 @@ export default function InvoicesPage() {
                     <th className="px-4 py-3 font-medium text-right">Paid</th>
                     <th className="px-4 py-3 font-medium text-right">Outstanding</th>
                     <th className="px-4 py-3 font-medium">Status</th>
+                    <th className="px-4 py-3 text-right font-medium">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -382,6 +406,18 @@ export default function InvoicesPage() {
                           {inv.daysOverdue > 0 ? ` · ${inv.daysOverdue}d` : ''}
                         </span>
                       </td>
+                      <td className="px-4 py-3">
+                        <div className="flex justify-end gap-1">
+                          <Button asChild variant="ghost" size="sm">
+                            <Link href={`/fees/${inv.id}`}>View</Link>
+                          </Button>
+                          {canManage && inv.status !== 'VOID' && (
+                            <Button variant="ghost" size="sm" onClick={() => void handleVoid(inv)}>
+                              <Ban className="size-4" /> Void
+                            </Button>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -415,6 +451,7 @@ export default function InvoicesPage() {
           </div>
         </CardContent>
       </Card>
+      {reasonDialog}
     </div>
   );
 }

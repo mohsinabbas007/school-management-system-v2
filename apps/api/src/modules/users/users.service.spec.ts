@@ -120,6 +120,49 @@ describe('UsersService', () => {
     });
   });
 
+  describe('update', () => {
+    const teacherRow = {
+      id: 'te-1',
+      email: 'teacher@school.local',
+      role: 'TEACHER',
+      firstName: 'Ada',
+      lastName: 'Teacher',
+      isActive: true,
+      deletedAt: null,
+    };
+
+    it('Phase 4 — changes the email and audits the old and new address', async () => {
+      prisma.user.findFirst
+        .mockResolvedValueOnce(teacherRow) // requireUser
+        .mockResolvedValueOnce(null); // no clash
+      prisma.user.update.mockResolvedValue({ ...teacherRow, email: 'ada.new@school.local' });
+      const updated = await service.update(superAdmin, 'te-1', { email: 'ada.new@school.local' });
+      expect(updated.email).toBe('ada.new@school.local');
+      expect(prisma.user.update).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'te-1' }, data: { email: 'ada.new@school.local' } }),
+      );
+    });
+
+    it('Phase 4 — rejects an email already used by another account', async () => {
+      prisma.user.findFirst
+        .mockResolvedValueOnce(teacherRow) // requireUser
+        .mockResolvedValueOnce({ ...teacherRow, id: 'te-2', email: 'someone@school.local' }); // clash
+      await expect(
+        service.update(superAdmin, 'te-1', { email: 'someone@school.local' }),
+      ).rejects.toThrow('A user with this email already exists');
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('Phase 4 — changing your own email is allowed', async () => {
+      prisma.user.findFirst
+        .mockResolvedValueOnce(superAdminRow) // requireUser (self)
+        .mockResolvedValueOnce(null); // no clash
+      prisma.user.update.mockResolvedValue({ ...superAdminRow, email: 'boss@school.local' });
+      const updated = await service.update(superAdmin, 'sa-1', { email: 'boss@school.local' });
+      expect(updated.email).toBe('boss@school.local');
+    });
+  });
+
   describe('deactivate', () => {
     it('refuses to deactivate the last Super Admin', async () => {
       prisma.user.findFirst.mockResolvedValue(superAdminRow);

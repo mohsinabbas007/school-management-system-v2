@@ -2,11 +2,11 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Award, BookOpen, Briefcase, CalendarCheck, ChevronsLeft, ChevronsRight, ClipboardList, Clock, GraduationCap, LayoutDashboard, LogOut, Package, Palmtree, Receipt, School, Settings, Users, Wallet } from 'lucide-react';
+import { Award, BookOpen, Briefcase, CalendarCheck, ChevronsLeft, ChevronsRight, ClipboardList, Clock, GraduationCap, LayoutDashboard, Package, Palmtree, Receipt, School, Settings, Users, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { SchoolLogo } from '@/components/ui/school-logo';
-import { roleLabel, useAuth } from '@/lib/auth-context';
+import { useAuth } from '@/lib/auth-context';
 
 interface SidebarProps {
   collapsed: boolean;
@@ -27,16 +27,23 @@ interface NavItem {
  * Grouped navigation (Phase 2 §2): Main, Academics, Finance, Admin —
  * instead of one flat list. Roles are unchanged; a group with no visible
  * item for the current role renders nothing.
+ *
+ * Phase 4 — every icon sits on a solid, full-colour chip (one colour per
+ * group) instead of a thin outline glyph, so the nav reads as coloured
+ * at a glance. The chip colours are complete Tailwind literals so the
+ * compiler picks them up.
  */
-const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
+const NAV_GROUPS: { label: string; chip: string; items: NavItem[] }[] = [
   {
     label: 'Main',
+    chip: 'bg-teal-600',
     items: [
       { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: null },
     ],
   },
   {
     label: 'Academics',
+    chip: 'bg-sky-600',
     items: [
       { href: '/students', label: 'Students', icon: GraduationCap, roles: null },
       { href: '/attendance', label: 'Attendance', icon: CalendarCheck, roles: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'TEACHER'] },
@@ -49,6 +56,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
   {
     label: 'Finance',
+    chip: 'bg-amber-600',
     items: [
       { href: '/fees', label: 'Fees', icon: Wallet, roles: null },
       { href: '/teachers', label: 'Teachers', icon: Briefcase, roles: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'TEACHER'] },
@@ -61,6 +69,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
   {
     label: 'Admin',
+    chip: 'bg-violet-600',
     items: [
       { href: '/users', label: 'Users', icon: Users, roles: ['SUPER_ADMIN', 'ADMIN'] },
       { href: '/settings', label: 'Settings', icon: Settings, roles: ['SUPER_ADMIN', 'ADMIN'] },
@@ -70,7 +79,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
 
 export function Sidebar({ collapsed, onToggle, schoolName, mobileOpen, onCloseMobile }: SidebarProps) {
   const pathname = usePathname();
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
 
   const visibleGroups = NAV_GROUPS.map((group) => ({
     ...group,
@@ -118,7 +127,14 @@ export function Sidebar({ collapsed, onToggle, schoolName, mobileOpen, onCloseMo
                     )}
                     title={collapsed ? item.label : undefined}
                   >
-                    <item.icon className="size-4 shrink-0" />
+                    <span
+                      className={cn(
+                        'flex size-7 shrink-0 items-center justify-center rounded-md text-white shadow-sm',
+                        group.chip,
+                      )}
+                    >
+                      <item.icon className="size-4" strokeWidth={2.25} />
+                    </span>
                     {!collapsed && item.label}
                   </Link>
                 );
@@ -128,36 +144,14 @@ export function Sidebar({ collapsed, onToggle, schoolName, mobileOpen, onCloseMo
         ))}
       </nav>
 
+      {/* Phase 4 — the current user moved to the top-right header
+          (Topbar profile menu); the sidebar bottom keeps only the
+          collapse toggle. */}
       <div className="border-t border-white/10 p-3">
-        {user && (
-          <div className={cn('mb-2 flex items-center gap-3 px-1', collapsed && 'justify-center')}>
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">
-              {user.firstName[0]}
-              {user.lastName[0]}
-            </span>
-            {!collapsed && (
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-medium">
-                  {user.firstName} {user.lastName}
-                </span>
-                <span className="block truncate text-xs text-white/60">{roleLabel(user.role)}</span>
-              </span>
-            )}
-          </div>
-        )}
-        <Button
-          variant="ghost"
-          size={collapsed ? 'icon' : 'sm'}
-          className="w-full justify-start text-white/80 hover:bg-white/10 hover:text-white"
-          onClick={() => void logout()}
-        >
-          <LogOut className="size-4" />
-          {!collapsed && 'Log out'}
-        </Button>
         <Button
           variant="ghost"
           size="icon"
-          className="mt-1 hidden w-full text-white/60 hover:bg-white/10 hover:text-white lg:flex"
+          className="hidden w-full text-white/60 hover:bg-white/10 hover:text-white lg:flex"
           onClick={onToggle}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
