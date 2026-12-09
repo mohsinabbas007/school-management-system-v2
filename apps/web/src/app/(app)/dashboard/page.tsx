@@ -1,22 +1,26 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
   ArrowRight,
+  Award,
   Bell,
   BookOpen,
+  Briefcase,
   CalendarDays,
   CircleDollarSign,
   ClipboardCheck,
   ClipboardList,
   GraduationCap,
   Loader2,
+  Receipt,
   RefreshCw,
   TrendingUp,
   UserCheck,
   Users,
+  Wallet,
 } from 'lucide-react';
 import {
   formatMoney,
@@ -35,6 +39,7 @@ import {
 import { api, ApiClientError } from '@/lib/api-client';
 import { useAuth, roleLabel } from '@/lib/auth-context';
 import { useSettings } from '@/lib/settings-context';
+import { cn } from '@/lib/utils';
 
 /**
  * Dashboard (Module 11) — role-aware. Every figure comes from
@@ -45,17 +50,19 @@ import { useSettings } from '@/lib/settings-context';
  */
 
 /**
- * Premium KPI card (Phase 4): a solid full-colour icon chip, a coloured
- * top accent bar, a large value and a muted hint — the same live numbers
- * as before, only the presentation changed.
+ * Premium KPI card (Phase 4, refined in Phase 5): a solid full-colour
+ * icon chip, a coloured top accent bar, a soft tint wash from the top,
+ * a large value and a muted hint under a divider — the same live numbers
+ * as before, only the presentation changed. All tone classes are
+ * complete Tailwind literals so the compiler picks them up.
  */
 const STAT_TONES = {
-  teal: 'bg-teal-600',
-  sky: 'bg-sky-600',
-  emerald: 'bg-emerald-600',
-  amber: 'bg-amber-600',
-  violet: 'bg-violet-600',
-  rose: 'bg-rose-600',
+  teal: { chip: 'bg-teal-600', bar: 'bg-teal-600', tint: 'from-teal-600/[0.09]', dot: 'bg-teal-500' },
+  sky: { chip: 'bg-sky-600', bar: 'bg-sky-600', tint: 'from-sky-600/[0.09]', dot: 'bg-sky-500' },
+  emerald: { chip: 'bg-emerald-600', bar: 'bg-emerald-600', tint: 'from-emerald-600/[0.09]', dot: 'bg-emerald-500' },
+  amber: { chip: 'bg-amber-600', bar: 'bg-amber-600', tint: 'from-amber-600/[0.09]', dot: 'bg-amber-500' },
+  violet: { chip: 'bg-violet-600', bar: 'bg-violet-600', tint: 'from-violet-600/[0.09]', dot: 'bg-violet-500' },
+  rose: { chip: 'bg-rose-600', bar: 'bg-rose-600', tint: 'from-rose-600/[0.09]', dot: 'bg-rose-500' },
 } as const;
 type StatTone = keyof typeof STAT_TONES;
 
@@ -72,19 +79,62 @@ function StatCard({
   icon: typeof Users;
   tone: StatTone;
 }) {
+  const t = STAT_TONES[tone];
   return (
-    <Card className="relative min-w-0 overflow-hidden shadow-sm transition-shadow hover:shadow-md">
-      <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-1 ${STAT_TONES[tone]}`} />
-      <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2 pt-4">
-        <CardTitle className="text-sm font-medium">{label}</CardTitle>
-        <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl text-white shadow-sm ${STAT_TONES[tone]}`}>
+    <Card className="group relative min-w-0 overflow-hidden shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg">
+      <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-1 ${t.bar}`} />
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b to-transparent ${t.tint}`}
+      />
+      <CardHeader className="relative flex flex-row items-start justify-between space-y-0 pb-2 pt-5">
+        <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
+        <span
+          className={`flex size-10 shrink-0 items-center justify-center rounded-xl text-white shadow-md ring-1 ring-white/20 transition-transform duration-200 group-hover:scale-105 ${t.chip}`}
+        >
           <Icon className="size-5" strokeWidth={2.25} />
         </span>
       </CardHeader>
-      <CardContent>
-        <p className="break-words text-3xl font-extrabold tracking-tight">{value}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
+      <CardContent className="relative">
+        {/* Phase 5 — the value never breaks mid-number: it used to wrap
+            as "Rs 1 / ,225 / .00" because five cards squeezed into the
+            narrow main column. Values are nowrap and sized per breakpoint
+            so "Rs 1,225.00" fits at every width. */}
+        <p className="whitespace-nowrap text-xl font-extrabold tracking-tight sm:text-2xl 2xl:text-[28px]">
+          {value}
+        </p>
+        <p className="mt-2 flex items-start gap-1.5 border-t pt-2.5 text-xs text-muted-foreground">
+          <span aria-hidden="true" className={`mt-1 size-1.5 shrink-0 rounded-full ${t.dot}`} />
+          <span>{hint}</span>
+        </p>
       </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * Phase 5 — shared panel frame for the dashboard's chart/attendance
+ * cards: the same accent bar + tint wash language as the KPI cards, so
+ * the whole dashboard reads as one designed surface.
+ */
+function PanelCard({
+  tone,
+  className,
+  children,
+}: {
+  tone: StatTone;
+  className?: string;
+  children: ReactNode;
+}) {
+  const t = STAT_TONES[tone];
+  return (
+    <Card className={cn('relative min-w-0 overflow-hidden shadow-sm transition-shadow hover:shadow-md', className)}>
+      <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-1 ${t.bar}`} />
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b to-transparent ${t.tint}`}
+      />
+      {children}
     </Card>
   );
 }
@@ -103,6 +153,42 @@ const NOTIFICATION_DOT: Record<string, string> = {
   'expense-payment': 'bg-violet-500',
 };
 
+/** Phase 5 — short kind label shown as a pill on each attention row. */
+const NOTIFICATION_KIND_LABEL: Record<string, string> = {
+  'defaulters': 'Fees',
+  'fees-due': 'Fees',
+  'payroll': 'Payroll',
+  'low-stock': 'Stock',
+  'unmarked-attendance': 'Attendance',
+  'pending-marking': 'Marking',
+  'manual-marking': 'Marking',
+  'leave': 'Leave',
+  'expense-approval': 'Expenses',
+  'expense-payment': 'Expenses',
+};
+
+/** Phase 5 — icon per quick-action label (labels come from the API). */
+const QUICK_ACTION_ICONS: Record<string, typeof Users> = {
+  'Admit student': GraduationCap,
+  'Record payment': CircleDollarSign,
+  'Mark attendance': UserCheck,
+  'Generate invoices': Receipt,
+  'New expense': Receipt,
+  'New test': ClipboardList,
+  'Payroll': Briefcase,
+  'Expenses': Receipt,
+  'Enter marks': ClipboardCheck,
+  'My leave': CalendarDays,
+  'Syllabus': BookOpen,
+  'My results': Award,
+  'Take a test': ClipboardList,
+  'My fees': CircleDollarSign,
+  'My children': Users,
+  'Fees': Wallet,
+  'Results': Award,
+  'Attendance': CalendarDays,
+};
+
 function NotificationRow({ notification }: { notification: DashboardNotification }) {
   return (
     <Link
@@ -114,6 +200,9 @@ function NotificationRow({ notification }: { notification: DashboardNotification
         className={`mt-1.5 size-2.5 shrink-0 rounded-full ${NOTIFICATION_DOT[notification.kind] ?? 'bg-teal-500'}`}
       />
       <span className="min-w-0">
+        <span className="mr-1.5 inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          {NOTIFICATION_KIND_LABEL[notification.kind] ?? 'Notice'}
+        </span>
         <span className="font-medium">{notification.title}</span>
         <span className="text-muted-foreground"> — {notification.detail}</span>
       </span>
@@ -198,12 +287,12 @@ export default function DashboardPage() {
         }
       />
 
-      {/* Main column: KPIs, charts, attendance, role sections. Side column:
-          notifications, recent activity, quick actions. */}
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="min-w-0 space-y-6">
-      {/* Stat cards — per role. */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      {/* Phase 5 — KPI cards span the FULL content width, above the
+          main/side split. They used to live inside the narrow main
+          column (five cards in ~630px at 1280px), which is why money
+          values wrapped mid-number. Five columns only from 2xl, when
+          there is room for them. */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         {isAdmin && (
           <>
             <StatCard
@@ -413,10 +502,14 @@ export default function DashboardPage() {
         )}
       </div>
 
+      {/* Main column: charts, attendance, role sections. Side column:
+          notifications, recent activity, quick actions. */}
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0 space-y-6">
       {/* Charts — finance staff get income vs expenses; everyone with a trend gets it. */}
       <div className="grid gap-4 lg:grid-cols-2">
         {summary.incomeVsExpenses && (
-          <Card className="min-w-0 shadow-sm">
+          <PanelCard tone="emerald">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-sm">
@@ -433,9 +526,9 @@ export default function DashboardPage() {
             <CardContent>
               <IncomeVsExpensesChartCard data={summary.incomeVsExpenses} currency={currency} />
             </CardContent>
-          </Card>
+          </PanelCard>
         )}
-        <Card className="min-w-0 shadow-sm">
+        <PanelCard tone="sky">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sky-600 text-white shadow-sm">
@@ -462,9 +555,9 @@ export default function DashboardPage() {
               </p>
             )}
           </CardContent>
-        </Card>
+        </PanelCard>
         {summary.resultsDistribution && (
-          <Card className="min-w-0 shadow-sm">
+          <PanelCard tone="violet">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-violet-600 text-white shadow-sm">
@@ -483,7 +576,7 @@ export default function DashboardPage() {
             <CardContent>
               <ResultsDistributionChart data={summary.resultsDistribution} />
             </CardContent>
-          </Card>
+          </PanelCard>
         )}
       </div>
 
@@ -491,7 +584,7 @@ export default function DashboardPage() {
       {(summary.todayStudentAttendance || summary.todayTeacherAttendance) && (
         <div className="grid gap-4 lg:grid-cols-2">
           {summary.todayStudentAttendance && (
-            <Card className="min-w-0 shadow-sm">
+            <PanelCard tone="teal">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-teal-600 text-white shadow-sm">
@@ -523,10 +616,10 @@ export default function DashboardPage() {
                   </Link>
                 </Button>
               </CardContent>
-            </Card>
+            </PanelCard>
           )}
           {summary.todayTeacherAttendance && (
-            <Card className="min-w-0 shadow-sm">
+            <PanelCard tone="teal">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-teal-600 text-white shadow-sm">
@@ -550,7 +643,7 @@ export default function DashboardPage() {
                   </Link>
                 </Button>
               </CardContent>
-            </Card>
+            </PanelCard>
           )}
         </div>
       )}
@@ -703,7 +796,7 @@ export default function DashboardPage() {
 
         <aside className="min-w-0 space-y-6">
           {summary.notifications.length > 0 && (
-            <Card className="shadow-sm">
+            <PanelCard tone="amber">
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-amber-600 text-white shadow-sm">
@@ -717,12 +810,12 @@ export default function DashboardPage() {
                   <NotificationRow key={`${n.kind}-${n.href}`} notification={n} />
                 ))}
               </CardContent>
-            </Card>
+            </PanelCard>
           )}
 
       {/* Recent activity. */}
       {summary.activity.length > 0 && (
-        <Card className="shadow-sm">
+        <PanelCard tone="sky">
           <CardHeader>
             <CardTitle>Recent activity</CardTitle>
             <CardDescription>Latest changes from the audit log.</CardDescription>
@@ -741,24 +834,34 @@ export default function DashboardPage() {
               </div>
             ))}
           </CardContent>
-        </Card>
+        </PanelCard>
       )}
 
       {/* Quick actions. */}
-      <Card className="shadow-sm">
+      <PanelCard tone="teal">
         <CardHeader>
           <CardTitle>Quick actions</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
-          {summary.quickActions.map((action) => (
-            <Button key={action.href + action.label} asChild variant="outline" size="sm" className="transition-colors hover:border-accent hover:text-accent">
-              <Link href={action.href}>
-                {action.label} <ArrowRight className="size-4" />
-              </Link>
-            </Button>
-          ))}
+        <CardContent className="grid gap-2 sm:grid-cols-2">
+          {summary.quickActions.map((action) => {
+            const Icon = QUICK_ACTION_ICONS[action.label] ?? ArrowRight;
+            return (
+              <Button
+                key={action.href + action.label}
+                asChild
+                variant="outline"
+                size="sm"
+                className="h-auto justify-start gap-2 py-2.5 transition-colors hover:border-accent hover:bg-accent/5 hover:text-accent"
+              >
+                <Link href={action.href}>
+                  <Icon className="size-4 shrink-0" /> {action.label}
+                  <ArrowRight className="ml-auto size-4 shrink-0 opacity-50" />
+                </Link>
+              </Button>
+            );
+          })}
         </CardContent>
-      </Card>
+      </PanelCard>
         </aside>
       </div>
     </div>

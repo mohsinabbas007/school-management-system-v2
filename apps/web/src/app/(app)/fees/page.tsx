@@ -190,7 +190,7 @@ export default function InvoicesPage() {
       />
 
       {notice && (
-        <Alert variant={notice.kind === 'error' ? 'destructive' : 'default'}>
+        <Alert variant={notice.kind === 'error' ? 'destructive' : 'default'} className="no-print">
           {notice.kind === 'error' ? (
             <AlertTriangle className="size-4" />
           ) : (
@@ -201,7 +201,9 @@ export default function InvoicesPage() {
       )}
 
       {canManage && (
-        <Card>
+        // Phase 5 — the generate-invoices form is an action, not a
+        // document; it never belongs on paper.
+        <Card className="no-print">
           <CardHeader>
             <CardTitle>Generate monthly invoices</CardTitle>
             <CardDescription>
@@ -272,7 +274,7 @@ export default function InvoicesPage() {
               setPage(1);
               void loadInvoices();
             }}
-            className="flex flex-wrap items-end gap-3"
+            className="no-print flex flex-wrap items-end gap-3"
           >
             <div className="min-w-52 flex-1 space-y-1">
               <Label htmlFor="invoice-search">Search</Label>

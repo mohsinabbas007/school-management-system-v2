@@ -65,6 +65,8 @@ describe('SettingsService.getPublic (Phase 2)', () => {
       academicYearId: 'year-1',
       invoiceDueDays: 14,
       logoFileId: 'logo-1',
+      logoData: null,
+      updatedAt: new Date('2026-12-09T10:00:00.000Z'),
       address: 'Main Campus Road, Lahore',
       phone: '+92 300 000 0000',
       email: 'info@school.edu.pk',
@@ -77,6 +79,7 @@ describe('SettingsService.getPublic (Phase 2)', () => {
       academicYearName: '2026-27',
       invoiceDueDays: 14,
       hasLogo: true,
+      logoVersion: new Date('2026-12-09T10:00:00.000Z').getTime(),
       address: 'Main Campus Road, Lahore',
       phone: '+92 300 000 0000',
       email: 'info@school.edu.pk',
@@ -92,6 +95,8 @@ describe('SettingsService.getPublic (Phase 2)', () => {
       academicYearId: null,
       invoiceDueDays: 14,
       logoFileId: null,
+      logoData: null,
+      updatedAt: new Date('2026-12-09T10:00:00.000Z'),
       address: null,
       phone: null,
       email: null,
@@ -99,6 +104,27 @@ describe('SettingsService.getPublic (Phase 2)', () => {
     const result = await service.getPublic();
     expect(result.hasLogo).toBe(false);
     expect(result.academicYearName).toBeNull();
+    expect(result.logoVersion).toBe(new Date('2026-12-09T10:00:00.000Z').getTime());
+  });
+
+  it('Phase 5 — hasLogo is true when the logo lives only in the database (no FileObject)', async () => {
+    const service = buildService({
+      schoolName: 'Qaid E Azam Model School',
+      currency: 'PKR',
+      timezone: 'Asia/Karachi',
+      dateFormat: 'DD/MM/YYYY',
+      academicYearId: null,
+      invoiceDueDays: 14,
+      logoFileId: null,
+      logoData: Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+      updatedAt: new Date('2026-12-09T11:00:00.000Z'),
+      address: null,
+      phone: null,
+      email: null,
+    });
+    const result = await service.getPublic();
+    expect(result.hasLogo).toBe(true);
+    expect(result.logoVersion).toBe(new Date('2026-12-09T11:00:00.000Z').getTime());
   });
 });
 

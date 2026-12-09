@@ -21,6 +21,16 @@ export interface PublicSettings {
   invoiceDueDays: number;
   /** True when a school logo has been uploaded (served at GET /settings/logo). */
   hasLogo: boolean;
+  /**
+   * Phase 5 — server-side logo version (the settings row's updatedAt).
+   * The web appends it to the logo URL, so the URL changes exactly when
+   * the logo changes: a browser that cached a 404 for the old URL can
+   * never keep showing it, and a fresh logo is never served stale.
+   * The old local-only counter started at 0 on every page load, so a
+   * cached 404 for `?v=0` survived reloads — that is why Mohsin's
+   * Settings preview stayed broken even after the logo served 200.
+   */
+  logoVersion: number;
   address: string | null;
   phone: string | null;
   email: string | null;
@@ -134,7 +144,10 @@ export class SettingsService {
       timezone: settings.timezone,
       academicYearName: year?.name ?? null,
       invoiceDueDays: settings.invoiceDueDays,
-      hasLogo: settings.logoFileId !== null,
+      // Phase 5 — the logo can live in the database with no FileObject
+      // (seed heal backfill), so either source counts as "has a logo".
+      hasLogo: settings.logoFileId !== null || settings.logoData !== null,
+      logoVersion: settings.updatedAt.getTime(),
       address: settings.address,
       phone: settings.phone,
       email: settings.email,

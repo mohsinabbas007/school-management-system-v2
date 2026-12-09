@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertTriangle, CheckCircle2, Loader2, Lock } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Loader2, Lock, ShieldCheck } from 'lucide-react';
 import { loginSchema, type LoginInput } from '@sms/shared';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -73,19 +73,30 @@ export default function LoginPage() {
   }
 
   return (
-    <Card className="shadow-raised">
-      <CardHeader className="space-y-1">
+    <>
+      {/* Phase 5 — the branding panel is hidden on mobile, so the card
+          carries its own compact brand row on small screens. */}
+      <div className="mb-6 flex items-center justify-center gap-2.5 lg:hidden">
         <SchoolLogo
-          imgClassName="mb-1 size-16 rounded-xl border bg-white object-contain p-1"
-          fallbackWrapperClassName="mb-1 flex size-16 items-center justify-center rounded-xl border bg-accent text-accent-foreground"
-          iconClassName="size-8"
+          imgClassName="size-10 shrink-0 rounded-xl bg-white object-contain p-1 shadow-md"
+          fallbackWrapperClassName="flex size-10 items-center justify-center rounded-xl bg-accent text-accent-foreground shadow-md"
+          iconClassName="size-5"
         />
-        <CardTitle className="text-2xl">Welcome back</CardTitle>
-        <CardDescription>
-          Sign in to {schoolName} with your school email and password.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
+        <span className="text-lg font-semibold leading-tight tracking-tight">{schoolName}</span>
+      </div>
+      <Card className="rounded-2xl shadow-raised">
+        <CardHeader className="space-y-1 pb-4">
+          <SchoolLogo
+            imgClassName="mb-2 size-16 rounded-2xl border bg-white object-contain p-1.5 shadow-md"
+            fallbackWrapperClassName="mb-2 flex size-16 items-center justify-center rounded-2xl border bg-accent text-accent-foreground shadow-md"
+            iconClassName="size-8"
+          />
+          <CardTitle className="text-2xl font-bold tracking-tight">Welcome back</CardTitle>
+          <CardDescription>
+            Sign in to {schoolName} with your school email and password.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
           {notice && (
             <Alert variant="success">
@@ -107,6 +118,7 @@ export default function LoginPage() {
               type="email"
               autoComplete="email"
               placeholder="you@school.local"
+              className="h-11"
               aria-invalid={Boolean(errors.email)}
               aria-describedby={errors.email ? 'email-error' : undefined}
               {...register('email')}
@@ -129,6 +141,7 @@ export default function LoginPage() {
               type="password"
               autoComplete="current-password"
               placeholder="••••••••••"
+              className="h-11"
               aria-invalid={Boolean(errors.password)}
               aria-describedby={errors.password ? 'password-error' : undefined}
               {...register('password')}
@@ -139,7 +152,11 @@ export default function LoginPage() {
               </p>
             )}
           </div>
-          <Button type="submit" className="w-full" disabled={isSubmitting}>
+          <Button
+            type="submit"
+            className="h-11 w-full bg-gradient-to-r from-[#0F2A44] to-[#0E7C7B] text-base font-semibold shadow-md hover:opacity-95"
+            disabled={isSubmitting}
+          >
             {isSubmitting ? (
               <>
                 <Loader2 className="size-4 animate-spin" /> Signing in…
@@ -150,8 +167,13 @@ export default function LoginPage() {
               </>
             )}
           </Button>
+          <p className="flex items-center justify-center gap-1.5 pt-1 text-center text-xs text-muted-foreground">
+            <ShieldCheck className="size-3.5" aria-hidden="true" />
+            Secured with role-based access — your role decides what you can see.
+          </p>
         </form>
       </CardContent>
     </Card>
+    </>
   );
 }

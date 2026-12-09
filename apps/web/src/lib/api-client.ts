@@ -209,6 +209,8 @@ export interface PublicSettings {
   academicYearName: string | null;
   invoiceDueDays: number;
   hasLogo: boolean;
+  /** Server-side logo version (settings updatedAt, ms) — see the API. */
+  logoVersion: number;
   address: string | null;
   phone: string | null;
   email: string | null;
@@ -390,6 +392,30 @@ export interface UpdateUserPayload {
 
 type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
+/**
+ * Phase 5 — no request may hang forever. Render's free tier sleeps after
+ * 15 idle minutes, so the first request after a nap takes 30–60s while
+ * the API wakes; a plain fetch would spin the button forever if the
+ * wake stalls. 120s is generous for a cold start and still bounds the
+ * wait; an abort surfaces as a friendly "timed out" error the UI shows
+ * instead of a stuck spinner.
+ */
+const REQUEST_TIMEOUT_MS = 120_000;
+
+function isTimeoutError(err: unknown): boolean {
+  return (
+    err instanceof DOMException && err.name === 'TimeoutError'
+  ) || (err instanceof Error && err.name === 'TimeoutError');
+}
+
+function timeoutError(): ApiClientError {
+  return new ApiClientError({
+    statusCode: 408,
+    code: 'TIMEOUT',
+    message: 'The request timed out. The server may be waking up — please try again.',
+  });
+}
+
 export class ApiClient {
   private accessToken: string | null = null;
   private refreshPromise: Promise<AuthResponse> | null = null;
@@ -412,12 +438,19 @@ export class ApiClient {
   ): Promise<T> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json', ...extraHeaders };
     if (this.accessToken) headers.Authorization = `Bearer ${this.accessToken}`;
-    const res = await fetch(`${API_URL}${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-      credentials: 'include',
-    });
+    let res: Response;
+    try {
+      res = await fetch(`${API_URL}${path}`, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        credentials: 'include',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch (err) {
+      if (isTimeoutError(err)) throw timeoutError();
+      throw err;
+    }
     if (res.status === 401 && retry && this.accessToken) {
       try {
         const refreshed = await this.refresh();
@@ -458,12 +491,19 @@ export class ApiClient {
   private async requestForm<T>(path: string, method: 'POST' | 'PATCH', form: FormData, retry = true): Promise<T> {
     const headers: Record<string, string> = {};
     if (this.accessToken) headers.Authorization = `Bearer ${this.accessToken}`;
-    const res = await fetch(`${API_URL}${path}`, {
-      method,
-      headers,
-      body: form,
-      credentials: 'include',
-    });
+    let res: Response;
+    try {
+      res = await fetch(`${API_URL}${path}`, {
+        method,
+        headers,
+        body: form,
+        credentials: 'include',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch (err) {
+      if (isTimeoutError(err)) throw timeoutError();
+      throw err;
+    }
     if (res.status === 401 && retry && this.accessToken) {
       try {
         const refreshed = await this.refresh();
@@ -488,7 +528,18 @@ export class ApiClient {
   private async requestBlob(path: string, retry = true): Promise<DownloadedFile> {
     const headers: Record<string, string> = {};
     if (this.accessToken) headers.Authorization = `Bearer ${this.accessToken}`;
-    const res = await fetch(`${API_URL}${path}`, { method: 'GET', headers, credentials: 'include' });
+    let res: Response;
+    try {
+      res = await fetch(`${API_URL}${path}`, {
+        method: 'GET',
+        headers,
+        credentials: 'include',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch (err) {
+      if (isTimeoutError(err)) throw timeoutError();
+      throw err;
+    }
     if (res.status === 401 && retry && this.accessToken) {
       try {
         const refreshed = await this.refresh();

@@ -79,6 +79,12 @@ export class PublicSettingsDto {
   @ApiProperty({ description: 'True when a school logo is uploaded (GET /settings/logo)' })
   hasLogo!: boolean;
 
+  @ApiProperty({
+    description:
+      'Server-side logo version (settings updatedAt, ms). The web appends it to the logo URL so a cached 404 is never reused after the logo changes.',
+  })
+  logoVersion!: number;
+
   @ApiProperty({ nullable: true })
   address!: string | null;
 

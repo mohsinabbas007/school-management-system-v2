@@ -44,10 +44,27 @@ export class SettingsController {
   @Get('logo')
   @ApiOperation({ summary: 'School logo image (public branding)' })
   async getLogo(@Res() res: Response): Promise<void> {
+    // Phase 5 — the 404 must never be cached: set no-store BEFORE the
+    // service call so an error response carries it too. Mohsin's browser
+    // kept showing a broken logo because a 404 for the logo URL was
+    // cached from before the logo worked. On success the header is
+    // replaced with a long immutable cache — safe because the web
+    // appends the server-side logoVersion to the URL, so the URL
+    // changes whenever the logo does.
+    res.setHeader('Cache-Control', 'no-store');
+    // Phase 5 — THE root cause of the logo never showing in a browser:
+    // Helmet sends `Cross-Origin-Resource-Policy: same-origin`, and the
+    // web runs on a different origin than the API (localhost:3000 vs
+    // :3001 locally; two onrender.com subdomains live), so the browser
+    // blocked the cross-origin <img> with
+    // ERR_BLOCKED_BY_RESPONSE.NotSameOrigin — while curl (no CORP
+    // enforcement) happily returned 200. The logo is public branding
+    // by design, so this route explicitly allows cross-origin embedding.
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     const file = await this.settingsService.getLogo();
     res.setHeader('Content-Type', file.mimeType);
     res.setHeader('Content-Length', String(file.sizeBytes));
-    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
     // Phase 4 — the logo may live in the database (no file on disk);
     // send the bytes directly instead of streaming a file path.
     if (file.bytes) {

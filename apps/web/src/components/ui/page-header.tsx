@@ -31,7 +31,11 @@ export function PageHeader({
         <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
         {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {/* Phase 5 — header actions are navigation buttons (Fee structures,
+          Add student, …) and never belong on paper. The Print button is
+          not passed here — it lives in each printable page's own
+          no-print row — so hiding this slot in print is safe. */}
+      {actions && <div className="no-print flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }

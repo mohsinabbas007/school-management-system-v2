@@ -88,24 +88,28 @@ export function Sidebar({ collapsed, onToggle, schoolName, mobileOpen, onCloseMo
 
   const content = (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
-      <div className="flex h-16 items-center gap-2 border-b border-white/10 px-4">
+      {/* Phase 5 — logo header with a subtle top sheen so the brand row
+          reads as a designed header, not a plain dark strip. */}
+      <div className="flex h-16 items-center gap-2.5 border-b border-white/10 bg-white/[0.03] px-4">
         <SchoolLogo
-          imgClassName="size-9 shrink-0 rounded-lg bg-white object-contain p-0.5"
-          fallbackWrapperClassName="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground"
+          imgClassName="size-9 shrink-0 rounded-lg bg-white object-contain p-0.5 shadow-sm"
+          fallbackWrapperClassName="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground shadow-sm"
           iconClassName="size-5"
         />
         {!collapsed && (
-          <span className="min-w-0 truncate text-base font-semibold leading-tight" title={schoolName}>
+          <span className="min-w-0 truncate text-base font-semibold leading-tight tracking-tight" title={schoolName}>
             {schoolName}
           </span>
         )}
       </div>
 
-      <nav className="flex-1 space-y-4 overflow-y-auto p-3" aria-label="Main navigation">
+      {/* Phase 5 — .sidebar-scroll keeps the scrollbar dark and thin so
+          no white strip ever shows next to the navy sidebar. */}
+      <nav className="sidebar-scroll flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Main navigation">
         {visibleGroups.map((group) => (
           <div key={group.label}>
             {!collapsed && (
-              <p className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-white/50">
+              <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-white/45">
                 {group.label}
               </p>
             )}
@@ -119,9 +123,12 @@ export function Sidebar({ collapsed, onToggle, schoolName, mobileOpen, onCloseMo
                     onClick={onCloseMobile}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
-                      'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                      'relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
                       active
-                        ? 'bg-accent text-accent-foreground shadow-sm'
+                        ? // Phase 5 — active item: teal pill, white left
+                          // indicator bar and a soft shadow, so the current
+                          // page is unmistakable at a glance.
+                          'bg-accent text-accent-foreground shadow-md before:absolute before:left-0 before:top-1/2 before:h-6 before:w-1 before:-translate-y-1/2 before:rounded-full before:bg-white/90'
                         : 'text-white/70 hover:bg-white/10 hover:text-white',
                       collapsed && 'justify-center px-0',
                     )}
@@ -151,12 +158,17 @@ export function Sidebar({ collapsed, onToggle, schoolName, mobileOpen, onCloseMo
         <Button
           variant="ghost"
           size="icon"
-          className="hidden w-full text-white/60 hover:bg-white/10 hover:text-white lg:flex"
+          className="hidden w-full text-white/60 transition-colors hover:bg-white/10 hover:text-white lg:flex"
           onClick={onToggle}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
           {collapsed ? <ChevronsRight className="size-4" /> : <ChevronsLeft className="size-4" />}
         </Button>
+        {!collapsed && (
+          <p className="mt-2 text-center text-[10px] tracking-wide text-white/35">
+            School Management System
+          </p>
+        )}
       </div>
     </div>
   );
@@ -166,7 +178,7 @@ export function Sidebar({ collapsed, onToggle, schoolName, mobileOpen, onCloseMo
       {/* Desktop */}
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-40 hidden shrink-0 transition-all duration-200 print:hidden lg:block',
+          'fixed inset-y-0 left-0 z-40 hidden shrink-0 border-r border-white/10 shadow-xl transition-all duration-200 print:hidden lg:block',
           collapsed ? 'w-16' : 'w-64',
         )}
       >

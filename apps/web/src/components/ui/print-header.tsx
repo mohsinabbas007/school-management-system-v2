@@ -26,9 +26,13 @@ export function PrintHeader({ title, subtitle }: { title: string; subtitle?: str
       <div className="print-only print-header">
         <div className="print-header-brand">
           <SchoolLogo imgClassName="print-header-logo" iconClassName="print-header-logo" />
-          <div>
+          <div className="print-header-school">
             <p className="print-header-name">{schoolName}</p>
             {contact && <p className="print-header-contact">{contact}</p>}
+          </div>
+          <div className="print-header-meta">
+            <p className="print-header-meta-label">Printed on</p>
+            <p className="print-header-meta-value">{printedOn}</p>
           </div>
         </div>
         <div className="print-header-doc">

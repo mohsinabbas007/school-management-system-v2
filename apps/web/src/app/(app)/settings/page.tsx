@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { useSchoolLogo, useSettings } from '@/lib/settings-context';
+import { SchoolLogo } from '@/components/ui/school-logo';
 
 type Notice = { kind: 'success' | 'error'; message: string } | null;
 
@@ -62,7 +63,10 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<Notice>(null);
   const [logoBusy, setLogoBusy] = useState(false);
-  const [logoKey, setLogoKey] = useState(0);
+  /** Phase 5 — local preview of the file being uploaded (object URL), so
+      the chosen logo shows instantly while the upload runs instead of
+      the preview sitting on a stale or broken image. */
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const canManage = user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN';
@@ -145,12 +149,17 @@ export default function SettingsPage() {
       setNotice({ kind: 'error', message: 'Logo must be a JPG or PNG image.' });
       return;
     }
+    // Phase 5 — show the just-chosen file instantly (local object URL)
+    // while the upload runs; the server logo takes over on success.
+    // The upload itself is bounded by the api-client timeout, so the
+    // spinner can never spin forever if the server is unreachable.
+    const objectUrl = URL.createObjectURL(file);
+    setPreviewUrl(objectUrl);
     setLogoBusy(true);
     setNotice(null);
     try {
       await api.uploadLogo(file);
       await refreshSettings();
-      setLogoKey((k) => k + 1);
       setNotice({ kind: 'success', message: 'Logo uploaded.' });
     } catch (err) {
       setNotice({
@@ -159,6 +168,8 @@ export default function SettingsPage() {
       });
     } finally {
       setLogoBusy(false);
+      URL.revokeObjectURL(objectUrl);
+      setPreviewUrl(null);
       if (fileRef.current) fileRef.current.value = '';
     }
   }
@@ -169,7 +180,6 @@ export default function SettingsPage() {
     try {
       await api.deleteLogo();
       await refreshSettings();
-      setLogoKey((k) => k + 1);
       setNotice({ kind: 'success', message: 'Logo removed.' });
     } catch (err) {
       setNotice({
@@ -232,12 +242,21 @@ export default function SettingsPage() {
             <div className="space-y-2">
               <Label>School logo</Label>
               <div className="flex items-center gap-4">
-                {hasLogo && logoUrl ? (
+                {previewUrl ? (
                   <img
-                    key={logoKey}
-                    src={logoUrl}
-                    alt="School logo"
+                    src={previewUrl}
+                    alt="School logo preview"
                     className="size-20 rounded-xl border bg-white object-contain p-1"
+                  />
+                ) : hasLogo && logoUrl ? (
+                  // Phase 5 — the shared SchoolLogo, never a raw <img>:
+                  // a failed load shows the GraduationCap mark instead
+                  // of a broken-image box (what Mohsin saw), and it
+                  // retries whenever the versioned logo URL changes.
+                  <SchoolLogo
+                    imgClassName="size-20 rounded-xl border bg-white object-contain p-1"
+                    fallbackWrapperClassName="flex size-20 items-center justify-center rounded-xl border bg-accent text-accent-foreground"
+                    iconClassName="size-8"
                   />
                 ) : (
                   <span className="flex size-20 items-center justify-center rounded-xl border bg-muted text-xs text-muted-foreground">
@@ -263,6 +282,11 @@ export default function SettingsPage() {
                     </Button>
                   )}
                   <p className="text-xs text-muted-foreground">JPG or PNG, max 2 MB.</p>
+                  {logoBusy && (
+                    <p className="text-xs text-muted-foreground" role="status">
+                      Uploading… if the server is waking up this can take up to a minute.
+                    </p>
+                  )}
                 </div>
               </div>
             </div>

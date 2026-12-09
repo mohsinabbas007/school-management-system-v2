@@ -186,6 +186,44 @@ describe('Settings (e2e)', () => {
     expect(pubAfter.body.hasLogo).toBe(false);
   });
 
+  it('Phase 5 — public settings carries a logoVersion that changes when the logo changes, and logo caching is safe', async () => {
+    const before = await http.get('/api/v1/settings/public').expect(200);
+    expect(typeof before.body.logoVersion).toBe('number');
+    expect(before.body.logoVersion).toBeGreaterThan(0);
+
+    // Make sure the clock ticks between the reads (updatedAt has ms
+    // resolution, so an upload in the same millisecond could otherwise
+    // produce an identical version).
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    await http
+      .post('/api/v1/settings/logo')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .attach('file', TINY_PNG, { filename: 'logo.png', contentType: 'image/png' })
+      .expect(201);
+
+    const after = await http.get('/api/v1/settings/public').expect(200);
+    expect(after.body.hasLogo).toBe(true);
+    expect(after.body.logoVersion).toBeGreaterThan(before.body.logoVersion);
+
+    // Success is cacheable for a long time (the versioned URL changes
+    // whenever the logo does); the 404 is never cached.
+    const logo = await http.get('/api/v1/settings/logo').expect(200);
+    expect(logo.headers['cache-control']).toContain('immutable');
+    // Phase 5 — the logo is public branding embedded cross-origin by
+    // the web, so Helmet's CORP: same-origin must be overridden here;
+    // without it the browser blocks the <img> (ERR_BLOCKED_BY_RESPONSE)
+    // even though curl returns 200.
+    expect(logo.headers['cross-origin-resource-policy']).toBe('cross-origin');
+
+    await http
+      .delete('/api/v1/settings/logo')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    const missing = await http.get('/api/v1/settings/logo').expect(404);
+    expect(missing.headers['cache-control']).toBe('no-store');
+  });
+
   it('logo upload rejects non-images and a teacher', async () => {
     await http
       .post('/api/v1/settings/logo')

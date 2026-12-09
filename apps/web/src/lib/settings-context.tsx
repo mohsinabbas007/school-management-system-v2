@@ -27,6 +27,7 @@ const FALLBACK: PublicSettings = {
   academicYearName: null,
   invoiceDueDays: 14,
   hasLogo: false,
+  logoVersion: 0,
   address: null,
   phone: null,
   email: null,
@@ -83,7 +84,10 @@ export function useSchoolName(): string {
 /** Public logo URL when a logo is uploaded, otherwise null (icon fallback). */
 export function useSchoolLogo(): string | null {
   const { settings, logoVersion } = useSettings();
-  // The version query busts a cached 404 after a fresh logo upload; the
-  // API ignores query params on the logo route.
-  return settings?.hasLogo ? `${settingsLogoUrl()}?v=${logoVersion}` : null;
+  // Phase 5 — prefer the SERVER logo version (settings updatedAt): the
+  // URL changes exactly when the logo changes, so a browser that cached
+  // a 404 for the old URL can never keep showing it. The local counter
+  // is only a fallback for a settings payload without a version.
+  const version = settings?.logoVersion ? settings.logoVersion : logoVersion;
+  return settings?.hasLogo ? `${settingsLogoUrl()}?v=${version}` : null;
 }
