@@ -261,6 +261,13 @@ model SchoolSettings {
   gradingScaleId String?  @db.Uuid
   receiptFooter  String?
   invoiceDueDays Int      @default(14)
+  /// Phase 7 — bank details printed on fee receipts (3-copy receipt).
+  /// Empty by default; an admin fills them in on the Settings page.
+  /// Stored as plain settings for now — at-rest encryption is a known
+  /// open follow-up (see docs/phase-7.md). Never invent an IBAN.
+  bankName     String?
+  accountTitle String?
+  bankIban     String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   updatedById    String?  @db.Uuid
@@ -521,6 +528,13 @@ model Student {
   email         String?
   phone         String?
   address       String?
+  /// Phase 7 — admission form fields (all optional, shown on the
+  /// profile and printed on the admission form).
+  religion      String?
+  placeOfBirth  String?
+  previousSchool String?
+  transportRoute String?
+  remarks       String?
   photoFileId   String?       @db.Uuid
   photoFile     FileObject?   @relation("StudentPhoto", fields: [photoFileId], references: [id], onDelete: SetNull)
   admissionDate DateTime      @db.Date
@@ -568,6 +582,10 @@ model Guardian {
   relationship GuardianRelationship
   phone        String?
   email        String?
+  /// Phase 7 — father/mother ID card (CNIC) and WhatsApp number, shown
+  /// on the admission form and used for the wa.me fee/admission links.
+  cnic         String?
+  whatsapp     String?
   occupation   String?
   address      String?
   deletedAt    DateTime?

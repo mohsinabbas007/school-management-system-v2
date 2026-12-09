@@ -343,4 +343,136 @@
   h3 {
     break-after: avoid;
   }
+
+  /* Phase 7 — action columns never print: a printed list is a record,
+     not an interactive table (the Actions column leaked "View / Void"
+     links into printouts — the known gap from Phase 5). Mark any
+     <th>/<td> that holds row actions with .print-hidden-col. */
+  .print-hidden-col {
+    display: none !important;
+  }
+
+  /* Phase 7 — when the user prints the 3-copy receipt from the invoice
+     page, the whole invoice screen (its own print header included) is
+     hidden on paper so only the three receipt copies print. */
+  .printing-receipt {
+    display: none !important;
+  }
+
+  /* Phase 7 — three-copy fee receipt: School / Student / Bank copies
+     side by side on one A4 page, dashed separators, compact type. */
+  .three-copy-receipt {
+    display: flex !important;
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .three-copy {
+    flex: 1;
+    min-width: 0;
+    border: 1px dashed #94a3b8;
+    border-radius: 6px;
+    padding: 10px;
+    font-size: 9px;
+    color: #111;
+  }
+
+  .three-copy-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid #cbd5e1;
+  }
+
+  .three-copy-logo {
+    width: 30px;
+    height: 30px;
+    object-fit: contain;
+    flex-shrink: 0;
+  }
+
+  .three-copy-school {
+    margin: 0;
+    font-size: 11px;
+    font-weight: 800;
+    color: #0f2a44;
+  }
+
+  .three-copy-contact {
+    margin: 1px 0 0;
+    font-size: 8px;
+    color: #64748b;
+  }
+
+  .three-copy-label {
+    margin: 6px 0;
+    font-size: 10px;
+    font-weight: 700;
+    text-align: center;
+    text-decoration: underline;
+    color: #0f2a44;
+  }
+
+  .three-copy-facts {
+    margin: 0 0 6px;
+  }
+
+  .three-copy-facts div {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .three-copy-facts dt {
+    font-weight: 600;
+  }
+
+  .three-copy-facts dd {
+    margin: 0;
+    text-align: right;
+  }
+
+  .three-copy-student p {
+    margin: 2px 0;
+  }
+
+  .three-copy-student span {
+    font-weight: 600;
+  }
+
+  .three-copy-month {
+    margin: 8px 0 4px;
+    font-size: 10px;
+    font-weight: 700;
+    text-align: center;
+    color: #0f2a44;
+  }
+
+  .three-copy-table th,
+  .three-copy-table td {
+    padding: 3px 4px;
+    font-size: 9px;
+  }
+
+  .three-copy-total td {
+    font-weight: 800;
+    border-top: 1px solid #0f2a44;
+    background: #eef2f7 !important;
+  }
+
+  .three-copy-status,
+  .three-copy-outstanding {
+    margin: 6px 0 0;
+  }
+
+  .three-copy-signatures {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 22px;
+    padding-top: 4px;
+    border-top: 1px solid #94a3b8;
+    font-size: 8px;
+    color: #475569;
+  }
 }

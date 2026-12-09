@@ -31,6 +31,10 @@ const settingsSchema = z.object({
   email: z.string().trim().max(200).optional(),
   receiptFooter: z.string().trim().max(500).optional(),
   invoiceDueDays: z.coerce.number().int().min(0, 'Due days cannot be negative'),
+  /** Phase 7 — bank details printed on fee receipts. Empty by default. */
+  bankName: z.string().trim().max(100).optional(),
+  accountTitle: z.string().trim().max(100).optional(),
+  bankIban: z.string().trim().max(34).optional(),
 });
 
 type SettingsForm = z.infer<typeof settingsSchema>;
@@ -52,6 +56,10 @@ interface FullSettings {
   receiptFooter: string | null;
   invoiceDueDays: number;
   logoFileId: string | null;
+  /** Phase 7 — bank details printed on fee receipts. */
+  bankName: string | null;
+  accountTitle: string | null;
+  bankIban: string | null;
 }
 
 export default function SettingsPage() {
@@ -93,6 +101,9 @@ export default function SettingsPage() {
         email: row.email ?? '',
         receiptFooter: row.receiptFooter ?? '',
         invoiceDueDays: row.invoiceDueDays,
+        bankName: row.bankName ?? '',
+        accountTitle: row.accountTitle ?? '',
+        bankIban: row.bankIban ?? '',
       });
     } catch (err) {
       setNotice({
@@ -121,6 +132,9 @@ export default function SettingsPage() {
         email: values.email?.trim() ? values.email.trim() : null,
         receiptFooter: values.receiptFooter?.trim() ? values.receiptFooter.trim() : null,
         invoiceDueDays: values.invoiceDueDays,
+        bankName: values.bankName?.trim() ? values.bankName.trim() : null,
+        accountTitle: values.accountTitle?.trim() ? values.accountTitle.trim() : null,
+        bankIban: values.bankIban?.trim() ? values.bankIban.trim() : null,
       });
       await refreshSettings();
       setNotice({ kind: 'success', message: 'Settings saved. The new school details show everywhere at once.' });
@@ -375,6 +389,45 @@ export default function SettingsPage() {
               {errors.invoiceDueDays && (
                 <p className="text-sm text-destructive" role="alert">{errors.invoiceDueDays.message}</p>
               )}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Bank details</CardTitle>
+            <CardDescription>
+              Printed on fee receipts (including the 3-copy receipt) when set. Leave empty
+              to hide bank details from receipts.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="bankName">Bank name</Label>
+                <Input id="bankName" placeholder="e.g. Standard Chartered Bank" {...register('bankName')} />
+                {errors.bankName && (
+                  <p className="text-sm text-destructive" role="alert">{errors.bankName.message}</p>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="accountTitle">Account title</Label>
+                <Input id="accountTitle" placeholder="Qaid E Azam Model School" {...register('accountTitle')} />
+                {errors.accountTitle && (
+                  <p className="text-sm text-destructive" role="alert">{errors.accountTitle.message}</p>
+                )}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="bankIban">Bank IBAN</Label>
+              <Input id="bankIban" placeholder="PK00XXXX0000000000000000" {...register('bankIban')} />
+              {errors.bankIban && (
+                <p className="text-sm text-destructive" role="alert">{errors.bankIban.message}</p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                Stored as plain settings for now (at-rest encryption is a planned
+                follow-up). Only the school&apos;s own IBAN belongs here.
+              </p>
             </div>
           </CardContent>
         </Card>

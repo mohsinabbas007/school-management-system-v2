@@ -121,6 +121,7 @@ describe('Fees (e2e)', () => {
   let bilalInvoiceId: string;
   let omarInvoiceId: string;
   let ayeshaReceiptId: string;
+  let ayeshaJanInvoiceId: string; // Phase 7 — per-student invoice for 2027-01
 
   async function createUser(
     email: string,
@@ -486,6 +487,51 @@ describe('Fees (e2e)', () => {
     expect(rerun.body.skippedExisting).toBe(3);
   });
 
+  it('generates invoices for one student only, and rejects a class the student is not in (Phase 7)', async () => {
+    // A fresh period so the class-wide run above does not interfere.
+    const jan = await http
+      .post('/api/v1/fees/invoices/generate')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ studentId: student1Id, classId: grade1Id, period: '2027-01' })
+      .expect(201);
+    expect(jan.body.generated).toBe(1);
+    expect(jan.body.skippedExisting).toBe(0);
+    expect(jan.body.invoiceIds).toHaveLength(1);
+    ayeshaJanInvoiceId = jan.body.invoiceIds[0] as string;
+
+    // Only Ayesha has an invoice for that month — Bilal and Omar do not.
+    const list = await http
+      .get('/api/v1/fees/invoices?period=2027-01&pageSize=100')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(list.body.meta.total).toBe(1);
+    expect(list.body.data[0].student.id).toBe(student1Id);
+    expect(list.body.data[0].totalMinor).toBe(11200);
+
+    // Re-running for the same student is a no-op (idempotent).
+    const rerun = await http
+      .post('/api/v1/fees/invoices/generate')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ studentId: student1Id, classId: grade1Id, period: '2027-01' })
+      .expect(201);
+    expect(rerun.body.generated).toBe(0);
+    expect(rerun.body.skippedExisting).toBe(1);
+
+    // A class the student is not enrolled in is a 400, not a silent skip.
+    await http
+      .post('/api/v1/fees/invoices/generate')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ studentId: student1Id, classId: grade2Id, period: '2027-01' })
+      .expect(400);
+
+    // A student with no enrolment in the year is a 400, not a silent no-op.
+    await http
+      .post('/api/v1/fees/invoices/generate')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ studentId: '00000000-0000-0000-0000-000000000000', classId: grade1Id, period: '2027-01' })
+      .expect(400);
+  });
+
   it('rejects generation with a future issue date', async () => {
     await http
       .post('/api/v1/fees/invoices/generate')
@@ -723,6 +769,69 @@ describe('Fees (e2e)', () => {
     }
   });
 
+  it('shows the bank IBAN on the receipt PDF only when the school set one (Phase 7)', async () => {
+    const extractPdfText = (buffer: Buffer): string => {
+      const latin = buffer.toString('latin1');
+      const chunks: string[] = [];
+      const streamRe = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+      let m: RegExpExecArray | null;
+      while ((m = streamRe.exec(latin)) !== null) {
+        const raw = Buffer.from(m[1] ?? '', 'latin1');
+        try {
+          chunks.push(inflateSync(raw).toString('latin1'));
+        } catch {
+          chunks.push(m[1] ?? '');
+        }
+      }
+      const joined = chunks.join('\n');
+      const out: string[] = [];
+      for (const h of joined.matchAll(/<([0-9A-Fa-f\s]+)>/g)) {
+        const hex = (h[1] ?? '').replace(/\s+/g, '');
+        if (hex.length > 0 && hex.length % 2 === 0) out.push(Buffer.from(hex, 'hex').toString('latin1'));
+      }
+      for (const l of joined.matchAll(/\((?:\\.|[^()\\])*\)/g)) {
+        out.push(l[0].slice(1, -1).replace(/\\([()\\])/g, '$1'));
+      }
+      return out.join(' ');
+    };
+    const parseBinary = (res: any, cb: (err: Error | null, data?: Buffer) => void) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => chunks.push(chunk));
+      res.on('end', () => cb(null, Buffer.concat(chunks)));
+    };
+    const downloadReceiptText = async (): Promise<string> => {
+      const receipt = await prisma.receipt.findUniqueOrThrow({ where: { id: ayeshaReceiptId } });
+      if (receipt.pdfFileId) {
+        await prisma.fileObject.delete({ where: { id: receipt.pdfFileId } }).catch(() => undefined);
+        await prisma.receipt.update({ where: { id: ayeshaReceiptId }, data: { pdfFileId: null } });
+      }
+      const res = await http
+        .get(`/api/v1/fees/receipts/${ayeshaReceiptId}/download`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .buffer(true)
+        .parse(parseBinary)
+        .expect(200);
+      return extractPdfText(res.body as Buffer);
+    };
+
+    // Deliberately fake test IBAN — never the reference school's real one.
+    const testIban = 'PK00TEST0000000000000000';
+    await http
+      .patch('/api/v1/settings')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ bankName: 'Meezan Bank', accountTitle: 'Qaid E Azam Model School', bankIban: testIban })
+      .expect(200);
+    expect(await downloadReceiptText()).toContain(testIban);
+
+    // Cleared again, the IBAN disappears from the receipt.
+    await http
+      .patch('/api/v1/settings')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ bankName: null, accountTitle: null, bankIban: null })
+      .expect(200);
+    expect(await downloadReceiptText()).not.toContain(testIban);
+  });
+
   // ── Late fines, defaulters, reports ─────────────────────────────────────
 
   it('applies late fines with grace days and cap, idempotently', async () => {
@@ -784,7 +893,9 @@ describe('Fees (e2e)', () => {
       .expect(200);
     // Collected this month: Ayesha 5000 + 6200, Bilal 3000 = 14200 minor.
     expect(report.body.totals.collectedMinor).toBe(14200);
-    expect(report.body.totals.invoiceCount).toBe(3);
+    // 4, not 3: the Phase 7 per-student test generated Ayesha's January
+    // invoice too, and this report counts every non-void invoice in the year.
+    expect(report.body.totals.invoiceCount).toBe(4);
     expect(report.body.totals.paidInvoiceCount).toBe(1);
     expect(report.body.totals.defaulterCount).toBe(1);
     expect(report.body.totals.overdueMinor).toBeGreaterThan(15000);
@@ -884,6 +995,41 @@ describe('Fees (e2e)', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
     expect(defaulters.body.meta.total).toBe(0);
+  });
+
+  it('accepts negative adjustment lines and blocks a line that would push the total below paid (Phase 7)', async () => {
+    // Ayesha's January invoice (per-student generation above): 11200, unpaid.
+    const before = await http
+      .get(`/api/v1/fees/invoices/${ayeshaJanInvoiceId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(before.body.totalMinor).toBe(11200);
+    expect(before.body.paidMinor).toBe(0);
+
+    // The fee screen's Save Changes posts component deltas as adjustments —
+    // a bigger discount is a negative line.
+    const adjusted = await http
+      .post(`/api/v1/fees/invoices/${ayeshaJanInvoiceId}/items`)
+      .set('Authorization', `Bearer ${accountantToken}`)
+      .send({ description: 'Discount adjustment', amountMinor: -500, sourceType: 'FEE' })
+      .expect(201);
+    expect(adjusted.body.totalMinor).toBe(10700);
+    expect(adjusted.body.outstandingMinor).toBe(10700);
+
+    // A zero line is meaningless and rejected.
+    await http
+      .post(`/api/v1/fees/invoices/${ayeshaJanInvoiceId}/items`)
+      .set('Authorization', `Bearer ${accountantToken}`)
+      .send({ description: 'Zero adjustment', amountMinor: 0, sourceType: 'FEE' })
+      .expect(400);
+
+    // A line that would push the total below what is already paid is
+    // rejected (nothing is paid here, so the total may not go negative).
+    await http
+      .post(`/api/v1/fees/invoices/${ayeshaJanInvoiceId}/items`)
+      .set('Authorization', `Bearer ${accountantToken}`)
+      .send({ description: 'Too much discount', amountMinor: -11000, sourceType: 'FEE' })
+      .expect(400);
   });
 
   it('blocks deleting a fee structure with issued invoices', async () => {

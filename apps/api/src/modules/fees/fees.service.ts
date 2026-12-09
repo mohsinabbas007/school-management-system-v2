@@ -825,12 +825,33 @@ export class FeesService {
     const settings = await this.settings.getFull();
     const dueDate = addDays(issueDate, settings.invoiceDueDays);
 
-    const classes = dto.classId
-      ? [await this.requireClass(year.id, dto.classId)]
-      : await this.prisma.class.findMany({
-          where: { academicYearId: year.id, deletedAt: null },
-          orderBy: { level: 'asc' },
-        });
+    // Phase 7 — per-student generation: restrict to the student's
+    // enrolment (the fee screen generates one student's month without
+    // touching the rest of the class). A studentId that is not enrolled
+    // this year is a plain error, not a silent no-op.
+    let studentClassId: string | null = null;
+    if (dto.studentId) {
+      const enrollment = await this.prisma.enrollment.findFirst({
+        where: { academicYearId: year.id, studentId: dto.studentId, status: 'ACTIVE' },
+        select: { classId: true },
+      });
+      if (!enrollment) {
+        throw new BadRequestException('Student is not enrolled this year');
+      }
+      if (dto.classId && dto.classId !== enrollment.classId) {
+        throw new BadRequestException('Student is not in the selected class');
+      }
+      studentClassId = enrollment.classId;
+    }
+
+    const classes = studentClassId
+      ? [await this.requireClass(year.id, studentClassId)]
+      : dto.classId
+        ? [await this.requireClass(year.id, dto.classId)]
+        : await this.prisma.class.findMany({
+            where: { academicYearId: year.id, deletedAt: null },
+            orderBy: { level: 'asc' },
+          });
 
     const result: GenerateInvoicesResult = {
       academicYearId: year.id,
@@ -861,6 +882,7 @@ export class FeesService {
           academicYearId: year.id,
           classId: cls.id,
           status: 'ACTIVE',
+          ...(dto.studentId ? { studentId: dto.studentId } : {}),
           student: { deletedAt: null },
         },
         include: { student: true },
@@ -1090,6 +1112,7 @@ export class FeesService {
     if (invoice.status === 'DRAFT') {
       throw new BadRequestException('Cannot add a line to a draft invoice');
     }
+    const currency = (await this.settings.getFull()).currency;
     const updated = await this.prisma.$transaction(async (tx) => {
       await tx.invoiceItem.create({
         data: {
@@ -1106,6 +1129,15 @@ export class FeesService {
         select: { amountMinor: true },
       });
       const totalMinor = items.reduce((sum, i) => sum + i.amountMinor, 0);
+      // Phase 7 — a negative adjustment line (manual discount) must never
+      // take the invoice total below what is already paid; the balance is
+      // derived, so a negative outstanding would silently over-credit.
+      const paidMinor = sumPostedPayments(invoice.payments);
+      if (totalMinor < paidMinor) {
+        throw new BadRequestException(
+          `This adjustment would take the invoice total (${formatMoney(totalMinor, currency)}) below the amount already paid (${formatMoney(paidMinor, currency)})`,
+        );
+      }
       return tx.invoice.update({
         where: { id },
         data: { totalMinor },
@@ -1549,6 +1581,9 @@ export class FeesService {
       // currency, so the current settings currency is the correct one.
       currency: settings.currency,
       receiptFooter: settings.receiptFooter,
+      bankName: settings.bankName ?? null,
+      accountTitle: settings.accountTitle ?? null,
+      bankIban: settings.bankIban ?? null,
     };
   }
 

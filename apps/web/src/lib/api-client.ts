@@ -226,6 +226,10 @@ export interface UpdateSettingsPayload {
   address?: string | null;
   phone?: string | null;
   email?: string | null;
+  /** Phase 7 — bank details printed on fee receipts (empty by default). */
+  bankName?: string | null;
+  accountTitle?: string | null;
+  bankIban?: string | null;
 }
 
 /** Public school logo URL (GET /settings/logo needs no login). */
@@ -268,6 +272,8 @@ export interface GuardianPayload {
   name: string;
   relationship: GuardianRelationship;
   phone?: string;
+  whatsapp?: string;
+  cnic?: string;
   email?: string;
   occupation?: string;
   address?: string;
@@ -280,6 +286,8 @@ export interface UpdateGuardianPayload {
   name?: string;
   relationship?: GuardianRelationship;
   phone?: string | null;
+  whatsapp?: string | null;
+  cnic?: string | null;
   email?: string | null;
   occupation?: string | null;
   address?: string | null;

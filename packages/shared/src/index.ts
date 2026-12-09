@@ -174,6 +174,10 @@ export const guardianInputSchema = z.object({
   relationship: z.enum(GUARDIAN_RELATIONSHIPS),
   phone: z.string().trim().max(30).optional(),
   email: emailSchema.optional(),
+  /** Father/mother ID card (CNIC, e.g. 12345-1234567-0). Phase 7. */
+  cnic: z.string().trim().max(20).optional(),
+  /** WhatsApp number for wa.me links; falls back to `phone` when empty. Phase 7. */
+  whatsapp: z.string().trim().max(30).optional(),
   occupation: z.string().trim().max(100).optional(),
   address: z.string().trim().max(500).optional(),
   isPrimary: z.boolean().default(false).optional(),
@@ -200,6 +204,12 @@ export const createStudentSchema = z.object({
   email: emailSchema.optional(),
   phone: z.string().trim().max(30).optional(),
   address: z.string().trim().max(500).optional(),
+  /** Phase 7 — admission form fields (all optional). */
+  religion: z.string().trim().max(100).optional(),
+  placeOfBirth: z.string().trim().max(200).optional(),
+  previousSchool: z.string().trim().max(200).optional(),
+  transportRoute: z.string().trim().max(200).optional(),
+  remarks: z.string().trim().max(1000).optional(),
   /** If omitted, the next sequential number for the year is generated. */
   admissionNo: z
     .string()
@@ -223,6 +233,11 @@ export const updateStudentSchema = z
     email: emailSchema.optional().nullable(),
     phone: z.string().trim().max(30).optional().nullable(),
     address: z.string().trim().max(500).optional().nullable(),
+    religion: z.string().trim().max(100).optional().nullable(),
+    placeOfBirth: z.string().trim().max(200).optional().nullable(),
+    previousSchool: z.string().trim().max(200).optional().nullable(),
+    transportRoute: z.string().trim().max(200).optional().nullable(),
+    remarks: z.string().trim().max(1000).optional().nullable(),
     admissionDate: isoDate.optional(),
     status: z.enum(STUDENT_STATUSES).optional(),
   })
@@ -293,6 +308,12 @@ export interface PublicStudent {
   email: string | null;
   phone: string | null;
   address: string | null;
+  /** Phase 7 — admission form fields. */
+  religion: string | null;
+  placeOfBirth: string | null;
+  previousSchool: string | null;
+  transportRoute: string | null;
+  remarks: string | null;
   admissionDate: string;
   status: StudentStatus;
   /** True when a profile photo has been uploaded (Student.photoFileId). */
@@ -318,6 +339,9 @@ export interface PublicGuardian {
   relationship: GuardianRelationship;
   phone: string | null;
   email: string | null;
+  /** Phase 7 — ID card (CNIC) and WhatsApp number. */
+  cnic: string | null;
+  whatsapp: string | null;
   occupation: string | null;
   address: string | null;
   isPrimary: boolean;
@@ -709,6 +733,77 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
 export const FEE_MANAGERS: Role[] = ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT'];
 
 /**
+ * WhatsApp deep links (Phase 7) — the honest lightweight alternative to a
+ * WhatsApp Business API integration (there is none): a wa.me link opens
+ * the parent's WhatsApp with a prefilled message. Numbers are normalised
+ * to international digits: Pakistani mobiles written as 03XX… become
+ * 92…, a leading + is dropped, and spaces/dashes are stripped. Returns
+ * null when no usable number is given, so callers can hide the button
+ * instead of linking nowhere.
+ */
+export function normalizeWaNumber(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return null;
+  if (digits.startsWith('00')) return digits.slice(2) || null;
+  if (digits.startsWith('92') && digits.length >= 11) return digits;
+  if (digits.startsWith('0') && digits.length === 11) return `92${digits.slice(1)}`;
+  if (digits.length >= 7) return digits;
+  return null;
+}
+
+/** Build a wa.me link with a prefilled message, or null when no number. */
+export function buildWaLink(phone: string | null | undefined, message: string): string | null {
+  const digits = normalizeWaNumber(phone);
+  if (!digits) return null;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
+/** Prefilled fee message for a guardian: month, net payable, outstanding. */
+export function feeWhatsAppMessage(args: {
+  schoolName: string;
+  studentName: string;
+  admissionNo: string;
+  periodLabel: string;
+  netPayableMinor: number;
+  outstandingMinor: number;
+  currency: string;
+}): string {
+  const { schoolName, studentName, admissionNo, periodLabel, netPayableMinor, outstandingMinor, currency } = args;
+  return [
+    `Assalam-o-Alaikum, this is ${schoolName}.`,
+    `Fee details for ${studentName} (${admissionNo}), month ${periodLabel}:`,
+    `Net payable: ${formatMoney(netPayableMinor, currency)}.`,
+    outstandingMinor > 0
+      ? `Total outstanding: ${formatMoney(outstandingMinor, currency)}.`
+      : 'No outstanding balance.',
+    'Please pay at the school office or via bank transfer. Thank you.',
+  ].join('\n');
+}
+
+/** Prefilled admission message for a guardian after a new admission. */
+export function admissionWhatsAppMessage(args: {
+  schoolName: string;
+  studentName: string;
+  admissionNo: string;
+  className: string;
+  sectionName: string;
+  monthlyFeeMinor: number;
+  currency: string;
+}): string {
+  const { schoolName, studentName, admissionNo, className, sectionName, monthlyFeeMinor, currency } = args;
+  const lines = [
+    `Assalam-o-Alaikum, this is ${schoolName}.`,
+    `${studentName} has been admitted (Admission No: ${admissionNo}) in ${className} ${sectionName}.`,
+  ];
+  if (monthlyFeeMinor > 0) {
+    lines.push(`Monthly fee: ${formatMoney(monthlyFeeMinor, currency)}.`);
+  }
+  lines.push('Welcome to the school!');
+  return lines.join('\n');
+}
+
+/**
  * Format an integer-minor amount in the configured currency.
  * Minor units are hundredths of the currency (true for USD, EUR, GBP, SAR,
  * PKR, …). Zero-decimal currencies (e.g. JPY) are not yet supported.
@@ -837,6 +932,8 @@ export const generateInvoicesSchema = z.object({
   academicYearId: z.string().uuid().optional(),
   /** Generate for one class only; omit for the whole school. */
   classId: z.string().uuid().optional(),
+  /** Phase 7 — generate for one student only (their enrolment's class). */
+  studentId: z.string().uuid().optional(),
   period: periodLabelSchema,
   /** Issue date (YYYY-MM-DD, never in the future). Defaults to today. */
   issueDate: isoDate.optional(),

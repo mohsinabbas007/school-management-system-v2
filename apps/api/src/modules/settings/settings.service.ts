@@ -46,6 +46,10 @@ export interface UpdateSettingsInput {
   address?: string | null;
   phone?: string | null;
   email?: string | null;
+  /** Phase 7 — bank details printed on fee receipts (empty by default). */
+  bankName?: string | null;
+  accountTitle?: string | null;
+  bankIban?: string | null;
 }
 
 /**

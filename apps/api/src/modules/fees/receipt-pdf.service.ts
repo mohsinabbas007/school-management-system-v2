@@ -28,6 +28,10 @@ export interface ReceiptPdfData {
   outstandingMinor: number;
   currency: string;
   receiptFooter: string | null;
+  /** Phase 7 — bank details printed on the receipt when set in Settings. */
+  bankName: string | null;
+  accountTitle: string | null;
+  bankIban: string | null;
 }
 
 /**
@@ -150,6 +154,16 @@ export class ReceiptPdfService {
     text(`Paid on: ${fmtDate(data.paidAt)}`);
     if (data.receivedByName) text(`Received by: ${data.receivedByName}`);
     y -= 16;
+
+    // ── Bank details (Phase 7) ──────────────────────────────────────────
+    // Only when the school set them in Settings — never invent an IBAN.
+    if (data.bankIban) {
+      text('Bank details', { size: 11, font: helveticaBold });
+      if (data.bankName) text(`Bank: ${data.bankName}`);
+      if (data.accountTitle) text(`Account title: ${data.accountTitle}`);
+      text(`Bank IBAN: ${data.bankIban}`);
+      y -= 16;
+    }
 
     // ── Footer ──────────────────────────────────────────────────────────
     const footer =

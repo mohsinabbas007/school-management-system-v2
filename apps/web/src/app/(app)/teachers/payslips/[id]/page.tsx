@@ -27,6 +27,11 @@ export default function PayslipPage() {
   const { settings } = useSettings();
   const currency = settings?.currency ?? 'USD';
 
+  // Phase 7 — payment dates rendered as raw ISO timestamps on the printed
+  // slip (e.g. "2026-12-09T16:16:00.727Z"); show a plain date instead.
+  const formatDate = (iso: string) =>
+    new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+
   const [slip, setSlip] = useState<PublicPayslip | null>(null);
   const [payments, setPayments] = useState<PublicPayrollPayment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -166,7 +171,7 @@ export default function PayslipPage() {
             <span>Paid</span>
             <span>
               {formatMoney(slip.paidMinor, currency)}
-              {slip.paidAt ? ` · last payment ${slip.paidAt}` : ''}
+              {slip.paidAt ? ` · last payment ${formatDate(slip.paidAt)}` : ''}
             </span>
           </div>
 
@@ -177,7 +182,7 @@ export default function PayslipPage() {
                 {payments.map((p) => (
                   <li key={p.id} className="flex justify-between border-b py-1">
                     <span>
-                      {p.createdAt} · {PAYMENT_METHOD_LABELS[p.method] ?? p.method}
+                      {formatDate(p.createdAt)} · {PAYMENT_METHOD_LABELS[p.method] ?? p.method}
                       {p.reference ? ` · ${p.reference}` : ''}
                     </span>
                     <span>{formatMoney(p.amountMinor, currency)}</span>

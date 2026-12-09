@@ -60,6 +60,9 @@ describe('ReceiptPdfService', () => {
       outstandingMinor: 3600,
       currency: 'USD',
       receiptFooter: null,
+      bankName: null,
+      accountTitle: null,
+      bankIban: null,
     });
     expect(buffer.subarray(0, 5).toString('ascii')).toBe('%PDF-');
     expect(buffer.toString('ascii').trimEnd().endsWith('%%EOF')).toBe(true);

@@ -14,6 +14,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  NotEquals,
   ValidateNested,
   ArrayMinSize,
   ArrayMaxSize,
@@ -270,6 +271,13 @@ export class GenerateInvoicesDto {
   @IsUUID()
   classId?: string;
 
+  @ApiPropertyOptional({
+    description: 'Phase 7 — generate for one student only (their enrolment’s class).',
+  })
+  @IsOptional()
+  @IsUUID()
+  studentId?: string;
+
   @ApiProperty({ example: '2026-12', description: 'Billing month, YYYY-MM' })
   @IsString()
   @Matches(PERIOD_PATTERN, { message: 'period must be in YYYY-MM format' })
@@ -315,9 +323,13 @@ export class AddInvoiceItemDto {
   @MaxLength(200)
   description!: string;
 
-  @ApiProperty({ description: 'Amount in integer minor units', example: 3000 })
+  @ApiProperty({
+    description:
+      'Amount in integer minor units. Negative for a manual discount / adjustment line (Phase 7 — the fee screen applies component deltas as adjustment lines); never zero.',
+    example: 3000,
+  })
   @IsInt()
-  @Min(1)
+  @NotEquals(0)
   amountMinor!: number;
 
   @ApiProperty({ description: 'Hand-added lines are FEE (e.g. an optional component) or INVENTORY (Module 8)' })

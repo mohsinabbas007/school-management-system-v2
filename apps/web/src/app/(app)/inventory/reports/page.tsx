@@ -117,7 +117,7 @@ export default function InventoryReportsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link href="/inventory" className="text-sm text-accent hover:underline">
             ← Inventory

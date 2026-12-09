@@ -182,7 +182,7 @@ export default function PayrollRunPage() {
             {formatMoney(run.outstandingMinor, currency)}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="no-print flex gap-2">
           <span
             className={cn(
               'inline-flex rounded-full px-2 py-1 text-xs font-medium',
@@ -196,7 +196,7 @@ export default function PayrollRunPage() {
       </div>
 
       {notice && (
-        <Alert variant={notice.kind === 'error' ? 'destructive' : 'default'}>
+        <Alert variant={notice.kind === 'error' ? 'destructive' : 'default'} className="no-print">
           <AlertDescription>{notice.message}</AlertDescription>
         </Alert>
       )}
@@ -212,7 +212,7 @@ export default function PayrollRunPage() {
       )}
 
       {canPayroll && (
-        <div className="flex flex-wrap gap-2">
+        <div className="no-print flex flex-wrap gap-2">
           {run.status === 'DRAFT' && isApprover && (
             <Button onClick={handleApprove} disabled={busy}>
               Approve run

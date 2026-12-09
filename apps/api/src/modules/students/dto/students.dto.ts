@@ -55,6 +55,18 @@ export class GuardianInputDto {
   @MaxLength(255)
   email?: string;
 
+  @ApiPropertyOptional({ description: 'ID card (CNIC, e.g. 12345-1234567-0). Phase 7.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  cnic?: string;
+
+  @ApiPropertyOptional({ description: 'WhatsApp number for wa.me links. Phase 7.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  whatsapp?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
@@ -111,6 +123,18 @@ export class UpdateGuardianDto {
   @IsEmail()
   @MaxLength(255)
   email?: string;
+
+  @ApiPropertyOptional({ description: 'ID card (CNIC). Phase 7.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  cnic?: string | null;
+
+  @ApiPropertyOptional({ description: 'WhatsApp number for wa.me links. Phase 7.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  whatsapp?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -231,6 +255,36 @@ export class CreateStudentDto {
   @MaxLength(500)
   address?: string;
 
+  @ApiPropertyOptional({ description: 'Phase 7 — admission form fields (all optional).' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  religion?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  placeOfBirth?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  previousSchool?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  transportRoute?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  remarks?: string;
+
   @ApiPropertyOptional({ description: 'Auto-generated (ADM-<year>-NNNN) when omitted' })
   @IsOptional()
   @IsString()
@@ -303,6 +357,36 @@ export class UpdateStudentDto {
   @IsString()
   @MaxLength(500)
   address?: string | null;
+
+  @ApiPropertyOptional({ description: 'Phase 7 — admission form fields (all optional).' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  religion?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  placeOfBirth?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  previousSchool?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  transportRoute?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  remarks?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()

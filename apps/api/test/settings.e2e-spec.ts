@@ -162,6 +162,31 @@ describe('Settings (e2e)', () => {
     expect(pub.body.phone).toBe('+92 321 111 2222');
   });
 
+  it('PATCH /settings stores bank details for receipts, but never exposes the IBAN publicly (Phase 7)', async () => {
+    // Deliberately fake test IBAN — never the reference school's real one.
+    const testIban = 'PK00TEST0000000000000000';
+    const res = await http
+      .patch('/api/v1/settings')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ bankName: 'Meezan Bank', accountTitle: 'Qaid E Azam Model School', bankIban: testIban })
+      .expect(200);
+    expect(res.body.bankName).toBe('Meezan Bank');
+    expect(res.body.accountTitle).toBe('Qaid E Azam Model School');
+    expect(res.body.bankIban).toBe(testIban);
+
+    // The public endpoint (login page, print headers) must not leak it.
+    const pub = await http.get('/api/v1/settings/public').expect(200);
+    expect(JSON.stringify(pub.body)).not.toContain(testIban);
+    expect(pub.body.bankIban).toBeUndefined();
+
+    // Clear it again so later tests see the empty default.
+    await http
+      .patch('/api/v1/settings')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ bankName: null, accountTitle: null, bankIban: null })
+      .expect(200);
+  });
+
   it('logo upload → public download → removal round-trips', async () => {
     const upload = await http
       .post('/api/v1/settings/logo')

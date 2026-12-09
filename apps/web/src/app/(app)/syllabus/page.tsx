@@ -252,7 +252,7 @@ export default function SyllabusPage() {
                     <th className="py-2 pr-2 font-medium">Subject</th>
                     <th className="py-2 pr-2 font-medium">Term</th>
                     <th className="py-2 pr-2 font-medium">Completion</th>
-                    <th className="py-2 text-right font-medium">Actions</th>
+                    <th className="py-2 text-right font-medium print-hidden-col">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -281,7 +281,7 @@ export default function SyllabusPage() {
                           </span>
                         </div>
                       </td>
-                      <td className="py-2">
+                      <td className="print-hidden-col py-2">
                         <div className="flex justify-end gap-1">
                           <Button asChild variant="ghost" size="sm">
                             <Link href={`/syllabus/${s.id}`}>View</Link>

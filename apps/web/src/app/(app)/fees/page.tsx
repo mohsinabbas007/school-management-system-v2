@@ -371,7 +371,7 @@ export default function InvoicesPage() {
                     <th className="px-4 py-3 font-medium text-right">Paid</th>
                     <th className="px-4 py-3 font-medium text-right">Outstanding</th>
                     <th className="px-4 py-3 font-medium">Status</th>
-                    <th className="px-4 py-3 text-right font-medium">Actions</th>
+                    <th className="px-4 py-3 text-right font-medium print-hidden-col">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -409,7 +409,7 @@ export default function InvoicesPage() {
                           {inv.daysOverdue > 0 ? ` · ${inv.daysOverdue}d` : ''}
                         </span>
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="print-hidden-col px-4 py-3">
                         <div className="flex justify-end gap-1">
                           <Button asChild variant="ghost" size="sm">
                             <Link href={`/fees/${inv.id}`}>View</Link>

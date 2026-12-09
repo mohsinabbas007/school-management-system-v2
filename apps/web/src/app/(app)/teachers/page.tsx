@@ -228,7 +228,7 @@ export default function TeachersPage() {
                     <th className="py-2 pr-3 font-medium">Classes</th>
                     <th className="py-2 pr-3 font-medium">Subjects</th>
                     <th className="py-2 pr-3 font-medium">Status</th>
-                    <th className="py-2 pr-3 text-right font-medium">Actions</th>
+                    <th className="py-2 pr-3 text-right font-medium print-hidden-col">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -254,7 +254,7 @@ export default function TeachersPage() {
                           {TEACHER_STATUS_LABELS[t.status]}
                         </span>
                       </td>
-                      <td className="py-2 pr-3">
+                      <td className="print-hidden-col py-2 pr-3">
                         <div className="flex justify-end gap-1">
                           <Button asChild variant="ghost" size="sm">
                             <Link href={`/teachers/${t.id}`}>View</Link>

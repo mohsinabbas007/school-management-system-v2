@@ -9,6 +9,7 @@ import {
   Download,
   Loader2,
   Plus,
+  Printer,
 } from 'lucide-react';
 import {
   formatMoney,
@@ -25,6 +26,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PrintButton } from '@/components/ui/print-button';
 import { PrintHeader } from '@/components/ui/print-header';
+import { ThreeCopyReceipt } from '@/components/fees/three-copy-receipt';
 import { api, ApiClient, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { invoiceStatusClasses } from '@/lib/fees';
@@ -60,11 +62,40 @@ export default function InvoiceDetailPage() {
   const [itemAmount, setItemAmount] = useState('');
   const [itemSource, setItemSource] = useState<'FEE' | 'INVENTORY'>('FEE');
   const [addingItem, setAddingItem] = useState(false);
+  // 3-copy receipt (Phase 7): father's name + bank IBAN, loaded best-effort.
+  const [fatherName, setFatherName] = useState<string | null>(null);
+  const [bank, setBank] = useState<{ bankName: string | null; accountTitle: string | null; bankIban: string | null }>({
+    bankName: null,
+    accountTitle: null,
+    bankIban: null,
+  });
+  const [printReceipt, setPrintReceipt] = useState(false);
 
   const loadInvoice = useCallback(async () => {
     setLoading(true);
     try {
-      setInvoice(await api.getInvoice(id));
+      const inv = await api.getInvoice(id);
+      setInvoice(inv);
+      // Father's name for the receipt — from the student detail.
+      api
+        .getStudent(inv.student.id)
+        .then((s) => {
+          const father =
+            s.guardians.find((g) => g.relationship === 'FATHER') ??
+            s.guardians.find((g) => g.isPrimary) ??
+            s.guardians[0];
+          setFatherName(father?.name ?? null);
+        })
+        .catch(() => setFatherName(null));
+      if (canManage) {
+        api
+          .getSettings()
+          .then((row) => {
+            const r = row as unknown as { bankName: string | null; accountTitle: string | null; bankIban: string | null };
+            setBank({ bankName: r.bankName, accountTitle: r.accountTitle, bankIban: r.bankIban });
+          })
+          .catch(() => undefined);
+      }
     } catch (err) {
       setNotice({
         kind: 'error',
@@ -73,11 +104,23 @@ export default function InvoiceDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, canManage]);
 
   useEffect(() => {
     void loadInvoice();
   }, [loadInvoice]);
+
+  // Print the 3-copy receipt, then clear the flag.
+  useEffect(() => {
+    if (!printReceipt) return;
+    const t = window.setTimeout(() => window.print(), 60);
+    const clear = () => setPrintReceipt(false);
+    window.addEventListener('afterprint', clear);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener('afterprint', clear);
+    };
+  }, [printReceipt]);
 
   async function handlePay(e: React.FormEvent) {
     e.preventDefault();
@@ -204,6 +247,29 @@ export default function InvoiceDetailPage() {
 
   return (
     <div className="space-y-6">
+      {printReceipt && (
+        <ThreeCopyReceipt
+          data={{
+            studentName: `${invoice.student.firstName} ${invoice.student.lastName}`,
+            admissionNo: invoice.student.admissionNo,
+            className: `${invoice.className} ${invoice.sectionName}`,
+            fatherName,
+            invoiceNo: invoice.invoiceNo,
+            periodLabel: invoice.periodLabel,
+            date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+            items: invoice.items,
+            netPayableMinor: invoice.totalMinor,
+            statusLabel: INVOICE_STATUS_LABELS[invoice.status],
+            outstandingMinor: invoice.outstandingMinor,
+            bankName: bank.bankName,
+            accountTitle: bank.accountTitle,
+            bankIban: bank.bankIban,
+          }}
+        />
+      )}
+      {/* When printing the 3-copy receipt, this whole screen block is hidden
+          on paper (see .printing-receipt in globals.css). */}
+      <div className={printReceipt ? 'printing-receipt space-y-6' : 'space-y-6'}>
       {/* Paper header — only visible on the printout. */}
       <PrintHeader
         title={`Fee invoice ${invoice.invoiceNo}`}
@@ -225,6 +291,16 @@ export default function InvoiceDetailPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <PrintButton label="Print invoice" />
+          <Button
+            variant="outline"
+            className="border-violet-600 text-violet-700 hover:bg-violet-50 dark:text-violet-300 dark:hover:bg-violet-950"
+            onClick={() => setPrintReceipt(true)}
+          >
+            <Printer className="size-4" /> Print receipt (3 copies)
+          </Button>
+          <Link href={`/students/${invoice.student.id}/fees`}>
+            <Button variant="outline">Fee account</Button>
+          </Link>
           {canManage && !isVoid && (
             <Button variant="destructive" onClick={() => setShowVoid((v) => !v)}>
               Void invoice
@@ -511,6 +587,7 @@ export default function InvoiceDetailPage() {
           </Card>
         </div>
       </div>
+    </div>
     </div>
   );
 }

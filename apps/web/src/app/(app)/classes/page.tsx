@@ -541,7 +541,7 @@ function ClassCard({
                     <th className="px-4 py-2 font-medium">Capacity</th>
                     <th className="px-4 py-2 font-medium">Students</th>
                     <th className="px-4 py-2 font-medium">Class teacher</th>
-                    <th className="px-4 py-2 text-right font-medium">Actions</th>
+                    <th className="px-4 py-2 text-right font-medium print-hidden-col">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -551,7 +551,7 @@ function ClassCard({
                       <td className="px-4 py-2">{s.capacity}</td>
                       <td className="px-4 py-2">{s.studentCount}</td>
                       <td className="px-4 py-2">{s.classTeacherName ?? '—'}</td>
-                      <td className="px-4 py-2">
+                      <td className="print-hidden-col px-4 py-2">
                         {canManage && (
                           <div className="flex justify-end gap-1">
                             <Button

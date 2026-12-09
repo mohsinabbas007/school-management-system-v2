@@ -226,7 +226,7 @@ export default function PurchasesPage() {
                       <th className="px-4 py-3 font-medium">Items</th>
                       <th className="px-4 py-3 font-medium">Status</th>
                       <th className="px-4 py-3 font-medium text-right">Total</th>
-                      <th className="px-4 py-3 text-right font-medium">Actions</th>
+                      <th className="px-4 py-3 text-right font-medium print-hidden-col">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -249,7 +249,7 @@ export default function PurchasesPage() {
                           </span>
                         </td>
                         <td className="px-4 py-3 text-right font-medium">{formatMoney(p.totalMinor, currency)}</td>
-                        <td className="px-4 py-3">
+                        <td className="print-hidden-col px-4 py-3">
                           <div className="flex justify-end gap-1">
                             <Button asChild variant="ghost" size="sm">
                               <Link href={`/inventory/purchases/${p.id}`}>View</Link>

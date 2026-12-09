@@ -16,6 +16,7 @@ import {
   Upload,
   UserCheck,
   UserX,
+  Wallet,
 } from 'lucide-react';
 import {
   BLOOD_GROUP_LABELS,
@@ -221,6 +222,11 @@ export default function StudentDetailPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <PrintButton label="Print admission form" />
+          <Link href={`/students/${student.id}/fees`}>
+            <Button variant="outline">
+              <Wallet className="size-4" /> Fee account
+            </Button>
+          </Link>
           {canManage && (
             <Link href={`/students/${student.id}/edit`}>
               <Button variant="outline">
@@ -304,11 +310,16 @@ export default function StudentDetailPage() {
             <Detail label="Full name" value={`${student.firstName} ${student.lastName}`} />
             <Detail label="Date of birth" value={student.dateOfBirth} />
             <Detail label="Gender" value={GENDER_LABELS[student.gender]} />
+            <Detail label="Place of birth" value={student.placeOfBirth ?? '—'} />
+            <Detail label="Religion" value={student.religion ?? '—'} />
             <Detail label="Blood group" value={student.bloodGroup ? BLOOD_GROUP_LABELS[student.bloodGroup] : '—'} />
             <Detail label="Admission date" value={student.admissionDate} />
             <Detail label="Email" value={student.email ?? '—'} />
             <Detail label="Phone" value={student.phone ?? '—'} />
             <Detail label="Address" value={student.address ?? '—'} />
+            <Detail label="Previous school" value={student.previousSchool ?? '—'} />
+            <Detail label="Transport route" value={student.transportRoute ?? '—'} />
+            <Detail label="Reference / Remarks" value={student.remarks ?? '—'} />
             <Detail
               label="Current class"
               value={
@@ -386,8 +397,9 @@ export default function StudentDetailPage() {
                       )}
                     </p>
                     <p className="text-muted-foreground">
-                      {[g.phone, g.email, g.occupation].filter(Boolean).join(' · ') || 'No contact details'}
+                      {[g.phone, g.whatsapp && g.whatsapp !== g.phone ? `WhatsApp ${g.whatsapp}` : null, g.email, g.occupation].filter(Boolean).join(' · ') || 'No contact details'}
                     </p>
+                    {g.cnic && <p className="text-muted-foreground">CNIC {g.cnic}</p>}
                     <p className="text-muted-foreground">{g.canPickup ? 'Allowed to pick up' : 'Not allowed to pick up'}</p>
                   </div>
                   {canManage && (
@@ -459,7 +471,7 @@ export default function StudentDetailPage() {
                       <th className="px-4 py-3 font-medium">Type</th>
                       <th className="px-4 py-3 font-medium">File</th>
                       <th className="px-4 py-3 font-medium">Verified</th>
-                      <th className="px-4 py-3 text-right font-medium">Actions</th>
+                      <th className="px-4 py-3 text-right font-medium print-hidden-col">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -488,7 +500,7 @@ export default function StudentDetailPage() {
                             '—'
                           )}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="print-hidden-col px-4 py-3">
                           <div className="no-print flex justify-end gap-1">
                             {d.hasFile && (
                               <Button
@@ -695,6 +707,8 @@ function GuardianForm({
   const [name, setName] = useState('');
   const [relationship, setRelationship] = useState('FATHER');
   const [phone, setPhone] = useState('');
+  const [whatsapp, setWhatsapp] = useState('');
+  const [cnic, setCnic] = useState('');
   const [email, setEmail] = useState('');
   const [isPrimary, setIsPrimary] = useState(false);
   const [createLogin, setCreateLogin] = useState(false);
@@ -710,6 +724,8 @@ function GuardianForm({
         name: name.trim(),
         relationship: relationship as (typeof GUARDIAN_RELATIONSHIPS)[number],
         phone: phone.trim() || undefined,
+        whatsapp: whatsapp.trim() || undefined,
+        cnic: cnic.trim() || undefined,
         email: email.trim() || undefined,
         isPrimary,
         createLogin,
@@ -756,6 +772,19 @@ function GuardianForm({
       <div className="space-y-2">
         <Label htmlFor="guardian-phone">Phone (optional)</Label>
         <Input id="guardian-phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="guardian-whatsapp">WhatsApp (optional)</Label>
+        <Input
+          id="guardian-whatsapp"
+          value={whatsapp}
+          onChange={(e) => setWhatsapp(e.target.value)}
+          placeholder="03XX-XXXXXXX"
+        />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="guardian-cnic">CNIC (optional)</Label>
+        <Input id="guardian-cnic" value={cnic} onChange={(e) => setCnic(e.target.value)} placeholder="35202-1234567-1" />
       </div>
       <div className="space-y-2">
         <Label htmlFor="guardian-email">Email (optional)</Label>

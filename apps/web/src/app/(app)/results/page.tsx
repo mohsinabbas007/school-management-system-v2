@@ -355,7 +355,7 @@ export default function ResultsPage() {
                     <th className="py-2 pr-3 font-medium">Dates</th>
                     <th className="py-2 pr-3 font-medium">Status</th>
                     <th className="py-2 font-medium">Subjects</th>
-                    <th className="py-2 text-right font-medium">Actions</th>
+                    <th className="py-2 text-right font-medium print-hidden-col">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -380,7 +380,7 @@ export default function ResultsPage() {
                         </span>
                       </td>
                       <td className="py-2">{exam.subjects.map((s) => s.subjectCode).join(', ') || '—'}</td>
-                      <td className="py-2">
+                      <td className="print-hidden-col py-2">
                         <div className="flex justify-end gap-1">
                           <Button asChild variant="ghost" size="sm">
                             <Link href={`/results/exams/${exam.id}`}>View</Link>

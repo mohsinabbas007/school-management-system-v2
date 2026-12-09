@@ -151,7 +151,7 @@ export default function ExpenseCategoriesPage() {
                     <th className="px-4 py-3 font-medium text-right">Expenses</th>
                     <th className="px-4 py-3 font-medium text-right">Total spent</th>
                     <th className="px-4 py-3 font-medium">Status</th>
-                    <th className="px-4 py-3 font-medium text-right">Actions</th>
+                    <th className="px-4 py-3 font-medium text-right print-hidden-col">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -173,7 +173,7 @@ export default function ExpenseCategoriesPage() {
                           {c.isActive ? 'Active' : 'Inactive'}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="print-hidden-col px-4 py-3 text-right">
                         {c.isActive && (
                           <Button
                             variant="ghost"

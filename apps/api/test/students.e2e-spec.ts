@@ -692,6 +692,65 @@ describe('Students (e2e)', () => {
     expect(logs[0]?.actorId).toBeDefined();
   });
 
+  // Phase 7 — placed last on purpose: it admits one more student, and the
+  // count-based tests above (search, teacher scoping, import) run before it.
+  it('admits a student with the Phase 7 fields (religion, place of birth, previous school, transport route, remarks, guardian CNIC + WhatsApp)', async () => {
+    const res = await http
+      .post('/api/v1/students')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        firstName: 'Zain',
+        lastName: 'Ali',
+        dateOfBirth: '2021-01-15',
+        gender: 'MALE',
+        placeOfBirth: 'Lahore',
+        religion: 'Islam',
+        previousSchool: 'Little Stars Montessori',
+        transportRoute: 'Route 3 — Gulberg',
+        remarks: 'Referred by a neighbour',
+        enrollment: { classId: grade1Id, sectionId: grade1SectionAId },
+        guardians: [
+          {
+            name: 'Muhammad Hussain',
+            relationship: 'FATHER',
+            phone: '+92 300 000 0009',
+            whatsapp: '0300-0000009',
+            cnic: '35202-1234567-1',
+            email: 'hussain@example.com',
+            isPrimary: true,
+          },
+        ],
+      })
+      .expect(201);
+    expect(res.body.admissionNo).toMatch(/^ADM-2026-\d{4}$/);
+    expect(res.body.placeOfBirth).toBe('Lahore');
+    expect(res.body.religion).toBe('Islam');
+    expect(res.body.previousSchool).toBe('Little Stars Montessori');
+    expect(res.body.transportRoute).toBe('Route 3 — Gulberg');
+    expect(res.body.remarks).toBe('Referred by a neighbour');
+    expect(res.body.guardians[0].whatsapp).toBe('0300-0000009');
+    expect(res.body.guardians[0].cnic).toBe('35202-1234567-1');
+    const student3Id = res.body.id as string;
+
+    // The fields round-trip on a fresh read…
+    const reread = await http
+      .get(`/api/v1/students/${student3Id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(reread.body.religion).toBe('Islam');
+    expect(reread.body.guardians[0].cnic).toBe('35202-1234567-1');
+
+    // …and the edit endpoint updates them.
+    const updated = await http
+      .patch(`/api/v1/students/${student3Id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ religion: 'Christianity', transportRoute: 'Route 5 — Model Town' })
+      .expect(200);
+    expect(updated.body.religion).toBe('Christianity');
+    expect(updated.body.transportRoute).toBe('Route 5 — Model Town');
+    expect(updated.body.placeOfBirth).toBe('Lahore');
+  });
+
   it('uses the seeded academic year', () => {
     expect(yearId).toBeDefined();
   });

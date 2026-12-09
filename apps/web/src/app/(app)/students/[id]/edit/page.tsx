@@ -53,10 +53,15 @@ export default function EditStudentPage() {
           lastName: s.lastName,
           dateOfBirth: s.dateOfBirth,
           gender: s.gender,
+          placeOfBirth: s.placeOfBirth ?? undefined,
+          religion: s.religion ?? undefined,
           bloodGroup: s.bloodGroup ?? undefined,
           email: s.email ?? undefined,
           phone: s.phone ?? undefined,
           address: s.address ?? undefined,
+          previousSchool: s.previousSchool ?? undefined,
+          transportRoute: s.transportRoute ?? undefined,
+          remarks: s.remarks ?? undefined,
           admissionDate: s.admissionDate,
           status: s.status,
         });
@@ -77,6 +82,11 @@ export default function EditStudentPage() {
         phone: values.phone ?? null,
         address: values.address ?? null,
         bloodGroup: values.bloodGroup ?? null,
+        placeOfBirth: values.placeOfBirth ?? null,
+        religion: values.religion ?? null,
+        previousSchool: values.previousSchool ?? null,
+        transportRoute: values.transportRoute ?? null,
+        remarks: values.remarks ?? null,
       });
       setNotice(`Updated ${updated.firstName} ${updated.lastName}.`);
     } catch (err) {
@@ -159,6 +169,18 @@ export default function EditStudentPage() {
                 ))}
               </select>
             </Field>
+            <Field label="Place of birth" error={errors.placeOfBirth?.message}>
+              <Input
+                {...register('placeOfBirth', { setValueAs: (v) => (v === '' ? null : v) })}
+                placeholder="Leave blank to clear"
+              />
+            </Field>
+            <Field label="Religion" error={errors.religion?.message}>
+              <Input
+                {...register('religion', { setValueAs: (v) => (v === '' ? null : v) })}
+                placeholder="Leave blank to clear"
+              />
+            </Field>
             <Field label="Blood group" error={errors.bloodGroup?.message}>
               <select
                 className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
@@ -192,6 +214,24 @@ export default function EditStudentPage() {
             <Field label="Address" error={errors.address?.message}>
               <Input
                 {...register('address', { setValueAs: (v) => (v === '' ? null : v) })}
+                placeholder="Leave blank to clear"
+              />
+            </Field>
+            <Field label="Previous school" error={errors.previousSchool?.message}>
+              <Input
+                {...register('previousSchool', { setValueAs: (v) => (v === '' ? null : v) })}
+                placeholder="Leave blank to clear"
+              />
+            </Field>
+            <Field label="Transport route" error={errors.transportRoute?.message}>
+              <Input
+                {...register('transportRoute', { setValueAs: (v) => (v === '' ? null : v) })}
+                placeholder="Leave blank to clear"
+              />
+            </Field>
+            <Field label="Reference / Remarks" error={errors.remarks?.message}>
+              <Input
+                {...register('remarks', { setValueAs: (v) => (v === '' ? null : v) })}
                 placeholder="Leave blank to clear"
               />
             </Field>

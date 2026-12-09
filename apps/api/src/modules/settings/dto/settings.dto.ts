@@ -55,6 +55,26 @@ export class UpdateSettingsDto {
   @IsString()
   @MaxLength(200)
   email?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Phase 7 — bank details printed on fee receipts. Empty by default; never invent an IBAN.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  bankName?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  accountTitle?: string | null;
+
+  @ApiPropertyOptional({ description: 'Bank IBAN printed on fee receipts, e.g. PK00XXXX0000000000000000' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(34)
+  bankIban?: string | null;
 }
 
 export class PublicSettingsDto {

@@ -319,7 +319,7 @@ export default function InventoryPage() {
                       <th className="px-4 py-3 font-medium">Variants</th>
                       <th className="px-4 py-3 font-medium text-right">Stock</th>
                       <th className="px-4 py-3 font-medium text-right">Value</th>
-                      <th className="px-4 py-3 text-right font-medium">Actions</th>
+                      <th className="px-4 py-3 text-right font-medium print-hidden-col">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -351,7 +351,7 @@ export default function InventoryPage() {
                         </td>
                         <td className="px-4 py-3 text-right font-medium">{item.totalStock}</td>
                         <td className="px-4 py-3 text-right font-medium">{formatMoney(item.valuationMinor, currency)}</td>
-                        <td className="px-4 py-3">
+                        <td className="print-hidden-col px-4 py-3">
                           <div className="flex justify-end gap-1">
                             <Button asChild variant="ghost" size="sm">
                               <Link href={`/inventory/${item.id}`}>View</Link>

@@ -108,6 +108,8 @@ function toPublicGuardian(link: GuardianLinkRow): PublicGuardian {
     relationship: g.relationship,
     phone: g.phone,
     email: g.email,
+    cnic: g.cnic,
+    whatsapp: g.whatsapp,
     occupation: g.occupation,
     address: g.address,
     isPrimary: link.isPrimary,
@@ -143,6 +145,11 @@ function toPublicStudent(row: StudentWithEnrollment): PublicStudent {
     email: row.email,
     phone: row.phone,
     address: row.address,
+    religion: row.religion,
+    placeOfBirth: row.placeOfBirth,
+    previousSchool: row.previousSchool,
+    transportRoute: row.transportRoute,
+    remarks: row.remarks,
     admissionDate: row.admissionDate.toISOString().slice(0, 10),
     status: row.status,
     hasPhoto: row.photoFileId !== null,
@@ -416,6 +423,11 @@ export class StudentsService {
           email: dto.email ?? null,
           phone: dto.phone ?? null,
           address: dto.address ?? null,
+          religion: dto.religion ?? null,
+          placeOfBirth: dto.placeOfBirth ?? null,
+          previousSchool: dto.previousSchool ?? null,
+          transportRoute: dto.transportRoute ?? null,
+          remarks: dto.remarks ?? null,
           admissionDate,
           status: 'ACTIVE',
           createdById: actor.id,
@@ -540,6 +552,11 @@ export class StudentsService {
     if (dto.email !== undefined) data.email = dto.email;
     if (dto.phone !== undefined) data.phone = dto.phone;
     if (dto.address !== undefined) data.address = dto.address;
+    if (dto.religion !== undefined) data.religion = dto.religion;
+    if (dto.placeOfBirth !== undefined) data.placeOfBirth = dto.placeOfBirth;
+    if (dto.previousSchool !== undefined) data.previousSchool = dto.previousSchool;
+    if (dto.transportRoute !== undefined) data.transportRoute = dto.transportRoute;
+    if (dto.remarks !== undefined) data.remarks = dto.remarks;
     if (dto.admissionDate !== undefined) data.admissionDate = new Date(dto.admissionDate);
     if (dto.status !== undefined) data.status = dto.status;
     const year = await this.currentAcademicYear();
@@ -942,6 +959,8 @@ export class StudentsService {
     if (dto.relationship !== undefined) data.relationship = dto.relationship;
     if (dto.phone !== undefined) data.phone = dto.phone;
     if (dto.email !== undefined) data.email = dto.email;
+    if (dto.cnic !== undefined) data.cnic = dto.cnic;
+    if (dto.whatsapp !== undefined) data.whatsapp = dto.whatsapp;
     if (dto.occupation !== undefined) data.occupation = dto.occupation;
     if (dto.address !== undefined) data.address = dto.address;
     await this.prisma.guardian.update({ where: { id: guardianId }, data });
@@ -1087,12 +1106,28 @@ export class StudentsService {
           relationship: g.relationship,
           phone: g.phone ?? null,
           email: g.email ?? null,
+          cnic: g.cnic ?? null,
+          whatsapp: g.whatsapp ?? null,
           occupation: g.occupation ?? null,
           address: g.address ?? null,
           createdById: actor.id,
         },
       });
       guardianId = created.id;
+    } else if (g.cnic || g.whatsapp) {
+      // A guardian matched by email is shared across students: fill in
+      // a CNIC / WhatsApp only when the stored value is still empty, so
+      // one admission never overwrites another student's contact details.
+      const existing = await tx.guardian.findUnique({
+        where: { id: guardianId },
+        select: { cnic: true, whatsapp: true },
+      });
+      const fill: { cnic?: string; whatsapp?: string } = {};
+      if (g.cnic && !existing?.cnic) fill.cnic = g.cnic;
+      if (g.whatsapp && !existing?.whatsapp) fill.whatsapp = g.whatsapp;
+      if (Object.keys(fill).length > 0) {
+        await tx.guardian.update({ where: { id: guardianId }, data: fill });
+      }
     }
     const alreadyLinked = await tx.studentGuardian.findUnique({
       where: { studentId_guardianId: { studentId, guardianId } },
