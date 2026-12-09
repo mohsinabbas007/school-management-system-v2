@@ -161,6 +161,8 @@ model AcademicYear {
   importBatches     ImportBatch[]
   // Module 3 — Attendance.
   schoolDays        SchoolDay[]
+  // Phase 2 — Holidays.
+  holidays          Holiday[]
   // Module 4 — Fees.
   feeStructures     FeeStructure[]
   // Module 5 — Results & Promotion.
@@ -239,6 +241,11 @@ model SchoolSettings {
   id             String   @id @default(uuid()) @db.Uuid
   schoolName     String   @default("[School Name]")
   logoFileId     String?  @db.Uuid
+  /// School contact details (Phase 2) — shown on invoices, receipts and
+  /// print headers. All optional; empty until an admin fills them in.
+  address        String?
+  phone          String?
+  email          String?
   currency       String   @default("USD") @db.Char(3)
   dateFormat     String   @default("DD/MM/YYYY")
   timezone       String   @default("Asia/Riyadh")
@@ -433,6 +440,30 @@ model SchoolDay {
   @@map("school_days")
 }
 
+// ── Holidays (Phase 2 — Step 4) ─────────────────────────────────────────────
+
+enum HolidayType {
+  PUBLIC
+  SCHOOL
+  EXAM_BREAK
+}
+
+model Holiday {
+  id             String       @id @default(uuid()) @db.Uuid
+  academicYearId String       @db.Uuid
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  name           String // e.g. "Eid-ul-Fitr", "Pakistan Day"
+  type           HolidayType
+  startDate      DateTime     @db.Date
+  endDate        DateTime     @db.Date
+  createdById    String?      @db.Uuid
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([academicYearId, startDate])
+  @@map("holidays")
+}
+
 // ── Students (Module 2) ─────────────────────────────────────────────────────
 
 enum Gender {
@@ -620,6 +651,7 @@ model FileObject {
 
   studentDocuments    StudentDocument[]
   studentPhotos       Student[]            @relation("StudentPhoto")
+  staffPhotos         StaffProfile[]       @relation("StaffPhoto")
   importBatches       ImportBatch[]
   // Module 4 — Fees (generated receipt PDFs).
   receipts            Receipt[]
@@ -629,6 +661,8 @@ model FileObject {
   payslips            Payslip[]            @relation("PayslipPdf")
   // Module 7 — Expenses (uploaded expense receipts).
   expenseReceipts     Expense[]            @relation("ExpenseReceipt")
+  // Phase 2 Step 6 — Inventory sale invoices (generated PDFs).
+  saleInvoices        InventorySale[]      @relation("SaleInvoice")
   // Module 9 — Syllabus (uploaded syllabus attachments).
   syllabusAttachments SyllabusAttachment[]
 
@@ -1266,6 +1300,9 @@ model StaffProfile {
   qualifications Json          @default("[]")
   dateOfJoining  DateTime      @db.Date
   bankDetails    String?
+  /// Phase 2 Step 5 — teacher profile photo (mirrors Student.photoFileId).
+  photoFileId    String?       @db.Uuid
+  photoFile      FileObject?   @relation("StaffPhoto", fields: [photoFileId], references: [id], onDelete: SetNull)
   status         TeacherStatus @default(ACTIVE)
   deletedAt      DateTime?
   deletedById    String?       @db.Uuid
@@ -1792,6 +1829,10 @@ model InventorySale {
   totalMinor     Int
   voidReason     String?
   voidedAt       DateTime?
+  /// Phase 2 Step 6 — stored sale-invoice PDF (generated at sale time,
+  /// regenerated on demand when missing; see SaleInvoicePdfService).
+  invoiceFileId  String?              @db.Uuid
+  invoiceFile    FileObject?          @relation("SaleInvoice", fields: [invoiceFileId], references: [id], onDelete: SetNull)
   issuedById     String               @db.Uuid
   createdAt      DateTime             @default(now())
   updatedAt      DateTime             @updatedAt

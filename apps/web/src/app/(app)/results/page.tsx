@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/ui/page-header';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
@@ -140,12 +141,10 @@ export default function ResultsPage() {
   if (isStudentOrParent) {
     return (
       <div className="space-y-6">
-        <div>
-          <h2 className="text-2xl font-semibold tracking-tight">My results</h2>
-          <p className="text-muted-foreground">
-            Results appear here once an exam is published. Choose a student to see their report cards.
-          </p>
-        </div>
+        <PageHeader
+          title="My results"
+          description="Results appear here once an exam is published. Choose a student to see their report cards."
+        />
         {notice && (
           <Alert variant="destructive">
             <AlertDescription>{notice.message}</AlertDescription>
@@ -184,17 +183,15 @@ export default function ResultsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-semibold tracking-tight">Results</h2>
-          <p className="text-muted-foreground">
-            Exams, mark entry, rankings and report cards. Marks can only be entered while an exam is open.
-          </p>
-        </div>
-        <Link href="/results/promotion">
-          <Button variant="outline">Promotion</Button>
-        </Link>
-      </div>
+      <PageHeader
+        title="Results"
+        description="Exams, mark entry, rankings and report cards. Marks can only be entered while an exam is open."
+        actions={
+          <Link href="/results/promotion">
+            <Button variant="outline">Promotion</Button>
+          </Link>
+        }
+      />
 
       {notice && (
         <Alert variant={notice.kind === 'error' ? 'destructive' : 'default'}>

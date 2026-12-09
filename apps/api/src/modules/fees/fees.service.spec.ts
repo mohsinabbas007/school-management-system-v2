@@ -243,11 +243,11 @@ describe('FeesService (mocked Prisma)', () => {
         studentId: 'stu-1',
         classId: 'cls-1',
         student: { id: 'stu-1', admissionNo: 'ADM-2026-0001', firstName: 'Ayesha', lastName: 'Khan' },
-        class: { id: 'cls-1', name: 'Grade 1', level: 1 },
+        class: { id: 'cls-1', name: 'Class-1', level: 1 },
         section: { id: 'sec-1', name: 'A' },
       },
       feeStructureId: 'fs-1',
-      feeStructure: { id: 'fs-1', name: 'Grade 1 fees' },
+      feeStructure: { id: 'fs-1', name: 'Class-1 fees' },
       periodLabel: '2026-12',
       issueDate: new Date('2026-12-01'),
       dueDate: new Date('2026-12-15'),
@@ -354,7 +354,7 @@ describe('FeesService (mocked Prisma)', () => {
   });
 
   it('rejects a second fee structure for the same class and year', async () => {
-    prisma.class.findFirst.mockResolvedValue({ id: 'cls-1', name: 'Grade 1' });
+    prisma.class.findFirst.mockResolvedValue({ id: 'cls-1', name: 'Class-1' });
     // The transaction callback sees the existing structure.
     prisma.$transaction.mockImplementation((fn: (t: unknown) => unknown) =>
       fn({

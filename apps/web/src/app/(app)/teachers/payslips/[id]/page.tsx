@@ -15,6 +15,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { PrintButton } from '@/components/ui/print-button';
+import { PrintHeader } from '@/components/ui/print-header';
 import { ApiClient, api, ApiClientError } from '@/lib/api-client';
 import { useSettings } from '@/lib/settings-context';
 import { monthYearLabel, payslipStatusClasses } from '@/lib/teachers';
@@ -75,7 +76,11 @@ export default function PayslipPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <PrintHeader
+        title={`Salary slip — ${slip.slipNo}`}
+        subtitle={`${slip.firstName} ${slip.lastName} · ${monthYearLabel(slip.month, slip.year)}`}
+      />
+      <div className="no-print flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Salary slip — {slip.slipNo}</h1>
           <p className="text-sm text-muted-foreground">

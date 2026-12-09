@@ -13,6 +13,7 @@ import {
   ClipboardList,
   GraduationCap,
   Loader2,
+  RefreshCw,
   TrendingUp,
   UserCheck,
   Users,
@@ -25,6 +26,7 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageHeader } from '@/components/ui/page-header';
 import {
   AttendanceTrendChart,
   IncomeVsExpensesChartCard,
@@ -54,14 +56,16 @@ function StatCard({
   icon: typeof Users;
 }) {
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+    <Card className="overflow-hidden">
+      <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
         <CardTitle className="text-sm font-medium">{label}</CardTitle>
-        <Icon className="size-4 text-muted-foreground" />
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent">
+          <Icon className="size-4" />
+        </span>
       </CardHeader>
       <CardContent>
-        <p className="text-2xl font-bold">{value}</p>
-        <p className="text-xs text-muted-foreground">{hint}</p>
+        <p className="text-2xl font-bold tracking-tight">{value}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
       </CardContent>
     </Card>
   );
@@ -149,31 +153,20 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-semibold tracking-tight">
-          Welcome back{user ? `, ${user.firstName}` : ''}
-        </h2>
-        <p className="text-muted-foreground">
-          Signed in as {user ? roleLabel(user.role) : '…'} · {summary.academicYear.name} ·{' '}
-          {summary.date}
-        </p>
-      </div>
+      <PageHeader
+        title={`Welcome back${user ? `, ${user.firstName}` : ''}`}
+        description={`Signed in as ${user ? roleLabel(user.role) : '…'} · ${summary.academicYear.name} · ${summary.date}`}
+        actions={
+          <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
+            <RefreshCw className="size-4" /> Refresh
+          </Button>
+        }
+      />
 
-      {summary.notifications.length > 0 && (
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Bell className="size-4" /> Needs your attention
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {summary.notifications.map((n) => (
-              <NotificationRow key={`${n.kind}-${n.href}`} notification={n} />
-            ))}
-          </CardContent>
-        </Card>
-      )}
-
+      {/* Main column: KPIs, charts, attendance, role sections. Side column:
+          notifications, recent activity, quick actions. */}
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0 space-y-6">
       {/* Stat cards — per role. */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {isAdmin && (
@@ -621,6 +614,24 @@ export default function DashboardPage() {
         </Card>
       )}
 
+        </div>
+
+        <aside className="space-y-6">
+          {summary.notifications.length > 0 && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Bell className="size-4" /> Needs your attention
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {summary.notifications.map((n) => (
+                  <NotificationRow key={`${n.kind}-${n.href}`} notification={n} />
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
       {/* Recent activity. */}
       {summary.activity.length > 0 && (
         <Card>
@@ -660,6 +671,8 @@ export default function DashboardPage() {
           ))}
         </CardContent>
       </Card>
+        </aside>
+      </div>
     </div>
   );
 }

@@ -58,6 +58,11 @@ import { parseDateString, todayInTimezone } from '../fees/fees.money';
 import { SettingsService } from '../settings/settings.service';
 import { StudentsService } from '../students/students.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  saleInvoiceNo,
+  SaleInvoicePdfService,
+  type SaleInvoicePdfData,
+} from './sale-invoice-pdf.service';
 import { canIssue, deriveStocks, isLowStock } from './inventory.stock';
 import type {
   AdjustStockDto,
@@ -145,6 +150,7 @@ export class InventoryService {
     // forwardRef.
     @Inject(forwardRef(() => FeesService))
     private readonly fees: FeesService,
+    private readonly saleInvoices: SaleInvoicePdfService,
   ) {}
 
   // ── Shared helpers ──────────────────────────────────────────────────────
@@ -365,6 +371,7 @@ export class InventoryService {
     return {
       id: row.id,
       saleNo: row.saleNo,
+      invoiceNo: saleInvoiceNo(row.saleNo),
       studentId: row.studentId,
       studentName: `${row.student.firstName} ${row.student.lastName}`,
       admissionNo: row.student.admissionNo,
@@ -1139,6 +1146,9 @@ export class InventoryService {
       },
     });
     const names = await this.userNames([sale.issuedById]);
+    // Best-effort: a PDF failure must never fail the sale itself — the
+    // download endpoint regenerates the invoice on demand.
+    await this.generateSaleInvoicePdf(sale, actor.id);
     return this.toPublicSale(sale, names);
   }
 
@@ -1205,6 +1215,94 @@ export class InventoryService {
     return this.toPublicSale(sale, names);
   }
 
+  // ── Sale invoice (Phase 2 Step 6) ───────────────────────────────────────
+
+  /**
+   * Download a sale's invoice as a real PDF. Read rules are the same as
+   * getSale (managers, or the student/parent the sale belongs to). A
+   * stored PDF is served when present; otherwise the invoice is generated
+   * on demand and stored, so a sale always has a real PDF behind it.
+   */
+  async downloadSaleInvoice(
+    actor: AuthenticatedUser,
+    id: string,
+  ): Promise<{ buffer: Buffer; filename: string }> {
+    const sale = await this.prisma.inventorySale.findUnique({
+      where: { id },
+      include: SALE_INCLUDE,
+    });
+    if (!sale) throw new NotFoundException('Sale not found');
+    const ownIds = await this.ownStudentIds(actor);
+    if (ownIds !== null) {
+      if (!ownIds.includes(sale.studentId)) throw new NotFoundException('Sale not found');
+    } else {
+      this.assertInventoryManager(actor);
+    }
+    const invoiceNo = saleInvoiceNo(sale.saleNo);
+    let buffer: Buffer | null = null;
+    if (sale.invoiceFileId) {
+      const file = await this.prisma.fileObject.findUnique({ where: { id: sale.invoiceFileId } });
+      if (file) buffer = await this.saleInvoices.readFile(file.storageKey);
+    }
+    if (!buffer) {
+      buffer = await this.saleInvoices.generate(await this.saleInvoicePdfData(sale));
+      try {
+        const fileId = await this.saleInvoices.store(sale.id, invoiceNo, buffer, actor.id);
+        await this.prisma.inventorySale.update({ where: { id: sale.id }, data: { invoiceFileId: fileId } });
+      } catch (error) {
+        this.logger.warn(`Could not store sale invoice ${invoiceNo}: ${String(error)}`);
+      }
+    }
+    return { buffer, filename: `${invoiceNo}.pdf` };
+  }
+
+  /** Generate + store a sale's invoice PDF; never throws (best-effort). */
+  private async generateSaleInvoicePdf(sale: SaleWithRelations, actorId: string): Promise<void> {
+    try {
+      const buffer = await this.saleInvoices.generate(await this.saleInvoicePdfData(sale));
+      const fileId = await this.saleInvoices.store(sale.id, saleInvoiceNo(sale.saleNo), buffer, actorId);
+      await this.prisma.inventorySale.update({ where: { id: sale.id }, data: { invoiceFileId: fileId } });
+    } catch (error) {
+      this.logger.warn(`Could not generate sale invoice ${sale.saleNo}: ${String(error)}`);
+    }
+  }
+
+  private async saleInvoicePdfData(sale: SaleWithRelations): Promise<SaleInvoicePdfData> {
+    const settings = await this.settings.getFull();
+    return {
+      schoolName: settings.schoolName,
+      schoolAddress: settings.address,
+      schoolPhone: settings.phone,
+      schoolEmail: settings.email,
+      invoiceNo: saleInvoiceNo(sale.saleNo),
+      saleNo: sale.saleNo,
+      saleDate: sale.saleDate,
+      studentName: `${sale.student.firstName} ${sale.student.lastName}`,
+      admissionNo: sale.student.admissionNo,
+      className: sale.enrollment.class
+        ? `${sale.enrollment.class.name}${sale.enrollment.section ? `-${sale.enrollment.section.name}` : ''}`
+        : null,
+      lines: sale.lines.map((l) => ({
+        itemName: l.variant.item.name,
+        variantName: l.variant.name,
+        quantity: l.quantity,
+        unitPriceMinor: l.unitPriceMinor,
+        amountMinor: l.amountMinor,
+      })),
+      totalMinor: sale.totalMinor,
+      billingType: sale.billingType,
+      paymentMethod: sale.paymentMethod,
+      feeInvoiceNo: sale.charge?.invoice?.invoiceNo ?? null,
+      chargeStatus: sale.charge ? sale.charge.status : null,
+      status: sale.status,
+      voidReason: sale.voidReason,
+      voidedAt: sale.voidedAt,
+      issuedByName: (await this.userNames([sale.issuedById])).get(sale.issuedById) ?? null,
+      currency: settings.currency,
+      receiptFooter: settings.receiptFooter,
+    };
+  }
+
   /**
    * Void a sale: a compensating RETURN movement restores the stock, and
    * an applied invoice charge is reversed (its INVENTORY line is removed
@@ -1266,6 +1364,9 @@ export class InventoryService {
       reason: dto.reason,
     });
     const names = await this.userNames([updated.issuedById]);
+    // The stored invoice would still say COMPLETED — regenerate it so the
+    // download shows the VOID marking. Best-effort, like creation.
+    await this.generateSaleInvoicePdf(updated, actor.id);
     return this.toPublicSale(updated, names);
   }
 

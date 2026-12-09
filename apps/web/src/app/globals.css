@@ -3,9 +3,16 @@
 @tailwind utilities;
 
 /*
- * Design tokens (architecture §14). Primary: deep navy #0F2A44.
- * Accent: teal #0E7C7B. School logo, name and primary colour are Settings
- * values applied as theme overrides — rebranding needs no code change.
+ * Design tokens (architecture §14, Phase 2 §2). One palette, one radius
+ * scale, one shadow scale, one spacing scale — defined here and in
+ * tailwind.config.ts, never invented per page.
+ * - Palette: primary deep navy #0F2A44, accent teal #0E7C7B. School logo,
+ *   name and primary colour are Settings values applied as theme
+ *   overrides — rebranding needs no code change.
+ * - Radius: --radius (0.625rem); Tailwind lg/md/sm derive from it.
+ * - Shadows: --shadow-card (default card lift) and --shadow-raised
+ *   (dialogs, dropdowns, toasts). Use `shadow-card` / `shadow-raised`.
+ * - Spacing: Tailwind's 0.25rem scale (p-3, gap-4, space-y-6, …).
  * Light and dark modes via CSS variables; the choice persists per user.
  */
 @layer base {
@@ -30,6 +37,8 @@
     --input: 214 32% 91%;
     --ring: 178 80% 27%;
     --radius: 0.625rem;
+    --shadow-card: 0 1px 2px 0 rgb(15 42 68 / 0.06), 0 1px 3px 0 rgb(15 42 68 / 0.08);
+    --shadow-raised: 0 10px 15px -3px rgb(15 42 68 / 0.12), 0 4px 6px -4px rgb(15 42 68 / 0.1);
     --sidebar: 208 65% 16%;
     --sidebar-foreground: 0 0% 100%;
   }
@@ -54,6 +63,8 @@
     --border: 217 33% 17%;
     --input: 217 33% 17%;
     --ring: 178 80% 35%;
+    --shadow-card: 0 1px 2px 0 rgb(0 0 0 / 0.25), 0 1px 3px 0 rgb(0 0 0 / 0.3);
+    --shadow-raised: 0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.35);
     --sidebar: 222 47% 8%;
     --sidebar-foreground: 210 40% 96%;
   }
@@ -133,5 +144,73 @@
     break-inside: avoid;
     box-shadow: none !important;
     border: 1px solid #d4d4d4 !important;
+  }
+
+  /* Shared print header/footer (Phase 2 Step 7, <PrintHeader />): school
+     branding at the top, a dated footer at the bottom of every page. */
+  .print-header {
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid #0f2a44;
+  }
+
+  .print-header-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .print-header-logo {
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+  }
+
+  .print-header-name {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    color: #0f2a44;
+  }
+
+  .print-header-contact {
+    margin: 0;
+    font-size: 10px;
+    color: #555;
+  }
+
+  .print-header-doc {
+    margin-top: 10px;
+  }
+
+  .print-header-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .print-header-subtitle {
+    margin: 0;
+    font-size: 11px;
+    color: #444;
+  }
+
+  .print-footer {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    padding-top: 6px;
+    border-top: 1px solid #d4d4d4;
+    font-size: 9px;
+    color: #666;
+    text-align: center;
+  }
+
+  /* Keep headings with their content; never strand a table header. */
+  h1,
+  h2,
+  h3 {
+    break-after: avoid;
   }
 }

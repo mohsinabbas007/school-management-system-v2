@@ -50,6 +50,7 @@ import type {
   GenerateInvoicesResult,
   GeneratePayrollInput,
   GuardianRelationship,
+  HolidayType,
   InventoryBillingType,
   InventoryItemQuery,
   InventoryItemType,
@@ -86,6 +87,7 @@ import type {
   PublicExpenseCategory,
   PublicFeeStructure,
   PublicGuardian,
+  PublicHoliday,
   PublicInventoryItem,
   PublicInventorySale,
   PublicInvoice,
@@ -206,6 +208,27 @@ export interface PublicSettings {
   timezone: string;
   academicYearName: string | null;
   invoiceDueDays: number;
+  hasLogo: boolean;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+}
+
+export interface UpdateSettingsPayload {
+  schoolName?: string;
+  currency?: string;
+  dateFormat?: string;
+  timezone?: string;
+  receiptFooter?: string | null;
+  invoiceDueDays?: number;
+  address?: string | null;
+  phone?: string | null;
+  email?: string | null;
+}
+
+/** Public school logo URL (GET /settings/logo needs no login). */
+export function settingsLogoUrl(): string {
+  return `${API_URL}/settings/logo`;
 }
 
 export interface CreateUserPayload {
@@ -534,6 +557,24 @@ export class ApiClient {
     return this.request('/settings/public', 'GET', undefined, false);
   }
 
+  async getSettings(): Promise<Record<string, unknown>> {
+    return this.request('/settings', 'GET');
+  }
+
+  async updateSettings(payload: UpdateSettingsPayload): Promise<Record<string, unknown>> {
+    return this.request('/settings', 'PATCH', payload);
+  }
+
+  async uploadLogo(file: File): Promise<{ hasLogo: boolean; fileName: string }> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.requestForm('/settings/logo', 'POST', form);
+  }
+
+  async deleteLogo(): Promise<{ hasLogo: boolean }> {
+    return this.request('/settings/logo', 'DELETE');
+  }
+
   async listUsers(params: {
     page?: number;
     pageSize?: number;
@@ -615,6 +656,22 @@ export class ApiClient {
 
   async deleteStudent(id: string): Promise<void> {
     return this.request(`/students/${id}`, 'DELETE');
+  }
+
+  // ── Student profile photo (Phase 2 Step 5) ──────────────────────────────
+
+  async uploadStudentPhoto(id: string, file: File): Promise<PublicStudent> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.requestForm(`/students/${id}/photo`, 'POST', form);
+  }
+
+  async downloadStudentPhoto(id: string): Promise<DownloadedFile> {
+    return this.requestBlob(`/students/${id}/photo`);
+  }
+
+  async deleteStudentPhoto(id: string): Promise<PublicStudent> {
+    return this.request(`/students/${id}/photo`, 'DELETE');
   }
 
   async addEnrollment(studentId: string, payload: EnrollmentPayload): Promise<PublicEnrollment> {
@@ -819,6 +876,48 @@ export class ApiClient {
     }
     const query = search.toString();
     return this.request(`/attendance/student/${studentId}${query ? `?${query}` : ''}`, 'GET');
+  }
+
+  // ── Holidays (Phase 2 Step 4) ───────────────────────────────────────────
+
+  async listHolidays(params?: {
+    academicYearId?: string;
+    from?: string;
+    to?: string;
+  }): Promise<PublicHoliday[]> {
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries(params ?? {})) {
+      if (value !== undefined && value !== '') search.set(key, String(value));
+    }
+    const query = search.toString();
+    return this.request(`/holidays${query ? `?${query}` : ''}`, 'GET');
+  }
+
+  async listHolidayYears(): Promise<
+    { id: string; name: string; isCurrent: boolean; startDate: string; endDate: string }[]
+  > {
+    return this.request('/holidays/years', 'GET');
+  }
+
+  async createHoliday(payload: {
+    name: string;
+    type: HolidayType;
+    startDate: string;
+    endDate: string;
+    academicYearId?: string;
+  }): Promise<PublicHoliday> {
+    return this.request('/holidays', 'POST', payload);
+  }
+
+  async updateHoliday(
+    id: string,
+    payload: { name?: string; type?: HolidayType; startDate?: string; endDate?: string },
+  ): Promise<PublicHoliday> {
+    return this.request(`/holidays/${id}`, 'PATCH', payload);
+  }
+
+  async deleteHoliday(id: string): Promise<void> {
+    return this.request(`/holidays/${id}`, 'DELETE');
   }
 
   async getMonthlyReport(params: {
@@ -1212,6 +1311,22 @@ export class ApiClient {
 
   async getTeacher(id: string): Promise<PublicTeacherDetail> {
     return this.request(`/teachers/${id}`, 'GET');
+  }
+
+  // ── Teacher profile photo (Phase 2 Step 5) ──────────────────────────────
+
+  async uploadTeacherPhoto(id: string, file: File): Promise<PublicTeacher> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.requestForm(`/teachers/${id}/photo`, 'POST', form);
+  }
+
+  async downloadTeacherPhoto(id: string): Promise<DownloadedFile> {
+    return this.requestBlob(`/teachers/${id}/photo`);
+  }
+
+  async deleteTeacherPhoto(id: string): Promise<PublicTeacher> {
+    return this.request(`/teachers/${id}/photo`, 'DELETE');
   }
 
   async createTeacher(
@@ -1699,6 +1814,10 @@ export class ApiClient {
 
   async voidInventorySale(id: string, payload: VoidSaleInput): Promise<PublicInventorySale> {
     return this.request(`/inventory/sales/${id}/void`, 'POST', payload);
+  }
+
+  async downloadSaleInvoice(id: string): Promise<DownloadedFile> {
+    return this.requestBlob(`/inventory/sales/${id}/invoice`);
   }
 
   async getInventoryValuation(): Promise<InventoryValuationReport> {

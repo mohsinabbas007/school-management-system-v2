@@ -14,8 +14,10 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useToast } from '@/components/ui/toast';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useSettings } from '@/lib/settings-context';
 
@@ -38,6 +40,8 @@ export default function FeeStructuresPage() {
   const [structures, setStructures] = useState<PublicFeeStructure[]>([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<Notice>(null);
+  const { confirm, dialog } = useConfirm();
+  const toast = useToast();
 
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<PublicFeeStructure | null>(null);
@@ -147,11 +151,20 @@ export default function FeeStructuresPage() {
   }
 
   async function handleDelete(structure: PublicFeeStructure) {
-    if (!window.confirm(`Delete the fee structure “${structure.name}”?`)) return;
+    if (
+      !(await confirm({
+        title: `Delete the fee structure “${structure.name}”?`,
+        description: 'Issued invoices keep their copied lines. This cannot be undone.',
+        confirmLabel: 'Delete',
+        variant: 'destructive',
+      }))
+    ) {
+      return;
+    }
     setNotice(null);
     try {
       await api.deleteFeeStructure(structure.id);
-      setNotice({ kind: 'success', message: 'Fee structure deleted.' });
+      toast.success('Fee structure deleted.');
       await loadStructures();
     } catch (err) {
       setNotice({
@@ -193,6 +206,7 @@ export default function FeeStructuresPage() {
           <AlertDescription>{notice.message}</AlertDescription>
         </Alert>
       )}
+      {dialog}
 
       {showForm && (
         <Card>
@@ -228,7 +242,7 @@ export default function FeeStructuresPage() {
                   <Label htmlFor="structure-name">Name</Label>
                   <Input
                     id="structure-name"
-                    placeholder="e.g. Grade 1 monthly fees 2026-27"
+                    placeholder="e.g. Class-1 monthly fees 2026-27"
                     value={formName}
                     onChange={(e) => setFormName(e.target.value)}
                   />

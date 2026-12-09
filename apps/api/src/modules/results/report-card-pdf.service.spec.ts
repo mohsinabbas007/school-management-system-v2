@@ -27,7 +27,7 @@ const BASE: ReportCardData = {
     admissionNo: 'ADM-2026-0001',
     firstName: 'Ayesha',
     lastName: 'Khan',
-    className: 'Grade 1',
+    className: 'Class-1',
     sectionName: 'A',
     rollNo: 1,
   },

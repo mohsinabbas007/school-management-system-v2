@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/ui/page-header';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { teacherStatusClasses } from '@/lib/teachers';
@@ -78,21 +79,19 @@ export default function TeachersPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Teachers</h1>
-          <p className="text-sm text-muted-foreground">
-            Profiles, qualifications and assignments. Salaries and payroll live under Payroll.
-          </p>
-        </div>
-        {canManage && (
-          <Button asChild>
-            <Link href="/teachers/new">
-              <Plus className="mr-2 size-4" /> Add teacher
-            </Link>
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title="Teachers"
+        description="Profiles, qualifications and assignments. Salaries and payroll live under Payroll."
+        actions={
+          canManage ? (
+            <Button asChild>
+              <Link href="/teachers/new">
+                <Plus className="mr-2 size-4" /> Add teacher
+              </Link>
+            </Button>
+          ) : undefined
+        }
+      />
 
       {notice && (
         <Alert variant={notice.kind === 'error' ? 'destructive' : 'default'}>

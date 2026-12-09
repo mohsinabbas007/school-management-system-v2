@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/ui/page-header';
 import { formatDateTime, onlineTestStatusClasses, testAttemptStatusClasses } from '@/lib/online-tests';
 import { AlertTriangle, ClipboardList, Plus } from 'lucide-react';
 
@@ -90,30 +91,30 @@ export default function TestsListPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Online Tests</h1>
-          <p className="text-sm text-muted-foreground">
-            {staff
-              ? 'Timed tests from the question bank. The clock is enforced on the server — the on-screen timer is only a display.'
-              : 'Tests assigned to your class. Answers save as you go, so a dropped connection does not lose your work.'}
-          </p>
-        </div>
-        {staff && (
-          <div className="flex gap-2">
-            <Link href="/tests/questions">
-              <Button variant="outline">
-                <ClipboardList className="mr-2 size-4" /> Question bank
-              </Button>
-            </Link>
-            <Link href="/tests/new">
-              <Button>
-                <Plus className="mr-2 size-4" /> New test
-              </Button>
-            </Link>
-          </div>
-        )}
-      </div>
+      <PageHeader
+        title="Online Tests"
+        description={
+          staff
+            ? 'Timed tests from the question bank. The clock is enforced on the server — the on-screen timer is only a display.'
+            : 'Tests assigned to your class. Answers save as you go, so a dropped connection does not lose your work.'
+        }
+        actions={
+          staff ? (
+            <>
+              <Link href="/tests/questions">
+                <Button variant="outline">
+                  <ClipboardList className="mr-2 size-4" /> Question bank
+                </Button>
+              </Link>
+              <Link href="/tests/new">
+                <Button>
+                  <Plus className="mr-2 size-4" /> New test
+                </Button>
+              </Link>
+            </>
+          ) : undefined
+        }
+      />
 
       {error && (
         <Alert variant="destructive">

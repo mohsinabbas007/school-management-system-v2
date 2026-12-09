@@ -32,12 +32,15 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PrintButton } from '@/components/ui/print-button';
+import { PrintHeader } from '@/components/ui/print-header';
+import { ProfilePhoto } from '@/components/ui/profile-photo';
+import { useToast } from '@/components/ui/toast';
 import { api, ApiClient, ApiClientError, type StudentDetail } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
-import { useSchoolName } from '@/lib/settings-context';
 
 type Notice = { kind: 'success' | 'error'; message: string } | null;
 
@@ -45,17 +48,21 @@ export default function StudentDetailPage() {
   const params = useParams();
   const id = params.id as string;
   const { user } = useAuth();
-  const schoolName = useSchoolName();
+  const { confirm, dialog } = useConfirm();
+  const { success } = useToast();
   const [student, setStudent] = useState<StudentDetail | null>(null);
   const [attendance, setAttendance] = useState<StudentAttendanceHistory | null>(null);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<Notice>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [showGuardianForm, setShowGuardianForm] = useState(false);
   const [showEnrollmentForm, setShowEnrollmentForm] = useState(false);
+  const [photoNonce, setPhotoNonce] = useState(0);
+  const [photoUploading, setPhotoUploading] = useState(false);
 
   const canManage = user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN';
   const canSeeDocuments = user?.role !== 'TEACHER' && user?.role !== 'ACCOUNTANT';
+
+  const loadPhoto = useCallback(() => api.downloadStudentPhoto(id), [id, photoNonce]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -108,14 +115,70 @@ export default function StudentDetailPage() {
 
   async function handleDelete() {
     if (!student) return;
+    if (
+      !(await confirm({
+        title: `Delete ${student.firstName} ${student.lastName}?`,
+        description:
+          'The student is soft-deleted: the record and its history are kept, but the student leaves rosters and fee generation.',
+        confirmLabel: 'Delete student',
+        variant: 'destructive',
+      }))
+    ) {
+      return;
+    }
     setNotice(null);
     try {
       await api.deleteStudent(student.id);
-      setNotice({ kind: 'success', message: 'Student soft-deleted. The record and its history are kept.' });
-      setConfirmDelete(false);
+      success('Student soft-deleted. The record and its history are kept.');
       void load();
     } catch (err) {
       setNotice({ kind: 'error', message: err instanceof ApiClientError ? err.message : 'Could not delete.' });
+    }
+  }
+
+  async function handlePhotoUpload(file: File | undefined) {
+    if (!file || !student) return;
+    if (file.type !== 'image/jpeg' && file.type !== 'image/png') {
+      setNotice({ kind: 'error', message: 'Photo must be a JPG or PNG image.' });
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setNotice({ kind: 'error', message: 'Photo is too large (max 2 MB).' });
+      return;
+    }
+    setPhotoUploading(true);
+    setNotice(null);
+    try {
+      const updated = await api.uploadStudentPhoto(student.id, file);
+      setStudent({ ...student, hasPhoto: updated.hasPhoto });
+      setPhotoNonce((n) => n + 1);
+      setNotice({ kind: 'success', message: 'Photo uploaded.' });
+    } catch (err) {
+      setNotice({ kind: 'error', message: err instanceof ApiClientError ? err.message : 'Could not upload the photo.' });
+    } finally {
+      setPhotoUploading(false);
+    }
+  }
+
+  async function handlePhotoRemove() {
+    if (!student) return;
+    if (
+      !(await confirm({
+        title: 'Remove photo?',
+        description: `The profile photo of ${student.firstName} ${student.lastName} will be removed.`,
+        confirmLabel: 'Remove photo',
+        variant: 'destructive',
+      }))
+    ) {
+      return;
+    }
+    setNotice(null);
+    try {
+      const updated = await api.deleteStudentPhoto(student.id);
+      setStudent({ ...student, hasPhoto: updated.hasPhoto });
+      success('Photo removed.');
+    } catch (err) {
+      setNotice({ kind: 'error', message: err instanceof ApiClientError ? err.message : 'Could not remove the photo.' });
     }
   }
 
@@ -139,15 +202,10 @@ export default function StudentDetailPage() {
   return (
     <div className="space-y-6">
       {/* Paper header — only visible on the printout. */}
-      <div className="print-only">
-        <h1 className="text-xl font-bold">{schoolName}</h1>
-        <p className="text-sm font-semibold">Student Admission Form</p>
-        <p className="text-sm">
-          {student.firstName} {student.lastName} · Admission No {student.admissionNo} · Printed{' '}
-          {new Date().toLocaleDateString()}
-        </p>
-        <hr className="my-3 border-black" />
-      </div>
+      <PrintHeader
+        title="Student Admission Form"
+        subtitle={`${student.firstName} ${student.lastName} · Admission No ${student.admissionNo}`}
+      />
 
       {/* Screen header — hidden on paper (the print header above replaces it). */}
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
@@ -180,21 +238,11 @@ export default function StudentDetailPage() {
               <UserCheck className="size-4" /> Reactivate
             </Button>
           )}
-          {canManage &&
-            (confirmDelete ? (
-              <>
-                <Button variant="destructive" onClick={() => void handleDelete()}>
-                  Confirm delete
-                </Button>
-                <Button variant="ghost" onClick={() => setConfirmDelete(false)}>
-                  Cancel
-                </Button>
-              </>
-            ) : (
-              <Button variant="ghost" onClick={() => setConfirmDelete(true)}>
-                <Trash2 className="size-4" /> Delete
-              </Button>
-            ))}
+          {canManage && (
+            <Button variant="ghost" onClick={() => void handleDelete()}>
+              <Trash2 className="size-4" /> Delete
+            </Button>
+          )}
         </div>
       </div>
 
@@ -210,7 +258,48 @@ export default function StudentDetailPage() {
           <CardTitle>Profile</CardTitle>
         </CardHeader>
         <CardContent>
-          <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+          <div className="flex flex-col gap-6 sm:flex-row">
+            <div className="flex flex-col items-start gap-2">
+              <ProfilePhoto
+                loadPhoto={loadPhoto}
+                hasPhoto={student.hasPhoto}
+                initials={`${student.firstName.charAt(0)}${student.lastName.charAt(0)}`}
+                alt={`Photo of ${student.firstName} ${student.lastName}`}
+              />
+              {canManage && (
+                <div className="no-print flex flex-col gap-1">
+                  <Label htmlFor="student-photo" className="sr-only">
+                    Upload photo
+                  </Label>
+                  <Input
+                    id="student-photo"
+                    type="file"
+                    accept="image/jpeg,image/png"
+                    className="hidden"
+                    onChange={(e) => {
+                      void handlePhotoUpload(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={photoUploading}
+                    onClick={() => document.getElementById('student-photo')?.click()}
+                  >
+                    <Upload className="size-4" />
+                    {photoUploading ? 'Uploading…' : student.hasPhoto ? 'Change photo' : 'Upload photo'}
+                  </Button>
+                  {student.hasPhoto && (
+                    <Button variant="ghost" size="sm" onClick={() => void handlePhotoRemove()}>
+                      <Trash2 className="size-4" /> Remove photo
+                    </Button>
+                  )}
+                  <p className="text-xs text-muted-foreground">JPG or PNG, max 2 MB.</p>
+                </div>
+              )}
+            </div>
+            <dl className="grid flex-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
             <Detail label="Admission number" value={student.admissionNo} />
             <Detail label="Full name" value={`${student.firstName} ${student.lastName}`} />
             <Detail label="Date of birth" value={student.dateOfBirth} />
@@ -230,6 +319,7 @@ export default function StudentDetailPage() {
             />
             <Detail label="Status" value={STUDENT_STATUS_LABELS[student.status]} />
           </dl>
+          </div>
         </CardContent>
       </Card>
 
@@ -540,6 +630,8 @@ export default function StudentDetailPage() {
           ← Back to students
         </Link>
       </div>
+
+      {dialog}
     </div>
   );
 }

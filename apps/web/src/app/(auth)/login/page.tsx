@@ -13,12 +13,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth, isApiError } from '@/lib/auth-context';
-import { useSchoolName } from '@/lib/settings-context';
+import { useSchoolLogo, useSchoolName } from '@/lib/settings-context';
 
 export default function LoginPage() {
   const { user, loading: authLoading, login } = useAuth();
   const router = useRouter();
   const schoolName = useSchoolName();
+  const logoUrl = useSchoolLogo();
   const [error, setError] = useState<string | null>(null);
 
   const {
@@ -60,6 +61,9 @@ export default function LoginPage() {
   return (
     <Card>
       <CardHeader className="space-y-1">
+        {logoUrl && (
+          <img src={logoUrl} alt="School logo" className="mb-1 size-16 rounded-xl border bg-white object-contain p-1" />
+        )}
         <CardTitle className="text-2xl">Welcome back</CardTitle>
         <CardDescription>
           Sign in to {schoolName} with your school email and password.

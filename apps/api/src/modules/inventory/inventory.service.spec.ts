@@ -11,6 +11,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { StudentsService } from '../students/students.service';
 import { InventoryService } from './inventory.service';
+import { SaleInvoicePdfService } from './sale-invoice-pdf.service';
 
 const admin = { id: 'admin-1', email: 'admin@school.local', role: 'SUPER_ADMIN' } as const;
 const accountant = { id: 'acc-1', email: 'acc@school.local', role: 'ACCOUNTANT' } as const;
@@ -42,7 +43,7 @@ function saleFixture(overrides: Record<string, unknown> = {}) {
     saleNo: 'SAL-2026-0001',
     studentId: 'stu-1',
     student: { firstName: 'Ayesha', lastName: 'Khan', admissionNo: 'ADM-2026-0001' },
-    enrollment: { class: { name: 'Grade 1' }, section: { name: 'A' } },
+    enrollment: { class: { name: 'Class-1' }, section: { name: 'A' } },
     saleDate: new Date('2026-12-08'),
     billingType: 'INVOICE',
     paymentMethod: null,
@@ -126,6 +127,10 @@ describe('InventoryService (mocked Prisma)', () => {
         { provide: StudentsService, useValue: students },
         { provide: SettingsService, useValue: settings },
         { provide: FeesService, useValue: fees },
+        {
+          provide: SaleInvoicePdfService,
+          useValue: { generate: jest.fn().mockResolvedValue(Buffer.from('%PDF-1.4 fake')), store: jest.fn().mockResolvedValue('file-1'), readFile: jest.fn().mockResolvedValue(null) },
+        },
       ],
     }).compile();
     service = module.get<InventoryService>(InventoryService);

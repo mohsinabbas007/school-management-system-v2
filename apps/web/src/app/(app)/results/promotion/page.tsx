@@ -13,8 +13,10 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useToast } from '@/components/ui/toast';
 import { api, ApiClientError } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 
@@ -46,6 +48,8 @@ export default function PromotionPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
+  const { confirm, dialog } = useConfirm();
+  const toast = useToast();
   const [overrides, setOverrides] = useState<Record<string, { outcome: 'PROMOTE' | 'REPEAT'; reason: string }>>({});
 
   useEffect(() => {
@@ -223,9 +227,11 @@ export default function PromotionPage() {
   async function handleConfirm() {
     if (!run) return;
     if (
-      !window.confirm(
-        `Confirm this promotion run? ${run.promoteCount} student(s) will be promoted and ${run.repeatCount} will repeat. This creates next-year enrolments.`,
-      )
+      !(await confirm({
+        title: 'Confirm this promotion run?',
+        description: `${run.promoteCount} student(s) will be promoted and ${run.repeatCount} will repeat. This creates next-year enrolments.`,
+        confirmLabel: 'Confirm promotion',
+      }))
     ) {
       return;
     }
@@ -235,7 +241,7 @@ export default function PromotionPage() {
       const confirmed = await api.confirmPromotionRun(run.id);
       setRun(confirmed);
       setRuns(await api.listPromotionRuns());
-      setNotice({ kind: 'success', message: 'Promotion confirmed — next-year enrolments created.' });
+      toast.success('Promotion confirmed — next-year enrolments created.');
     } catch (err) {
       setNotice({
         kind: 'error',
@@ -303,6 +309,7 @@ export default function PromotionPage() {
           <AlertDescription>{notice.message}</AlertDescription>
         </Alert>
       )}
+      {dialog}
 
       <Card>
         <CardHeader>

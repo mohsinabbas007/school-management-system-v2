@@ -75,7 +75,7 @@ export class CreateFeeStructureDto {
   @IsUUID()
   classId!: string;
 
-  @ApiProperty({ example: 'Grade 1 monthly fees 2026-27' })
+  @ApiProperty({ example: 'Class-1 monthly fees 2026-27' })
   @IsString()
   @MinLength(1)
   @MaxLength(100)

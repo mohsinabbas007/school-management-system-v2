@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/ui/page-header';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
@@ -169,17 +170,15 @@ export default function AttendancePage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-semibold tracking-tight">Attendance</h2>
-          <p className="text-muted-foreground">
-            Mark daily attendance for a class. Re-marking a date updates the record (with a reason).
-          </p>
-        </div>
-        <Link href="/attendance/reports">
-          <Button variant="outline">Monthly reports</Button>
-        </Link>
-      </div>
+      <PageHeader
+        title="Attendance"
+        description="Mark daily attendance for a class. Re-marking a date updates the record (with a reason)."
+        actions={
+          <Link href="/attendance/reports">
+            <Button variant="outline">Monthly reports</Button>
+          </Link>
+        }
+      />
 
       {notice && (
         <Alert variant={notice.kind === 'error' ? 'destructive' : 'success'}>
@@ -247,7 +246,17 @@ export default function AttendancePage() {
             </div>
           </div>
 
-          {attendance && !attendance.isWorkingDay && (
+          {attendance && attendance.holiday && (
+            <Alert variant="destructive">
+              <AlertTriangle className="size-4" />
+              <AlertDescription>
+                {date} is {attendance.holiday.name} — a holiday. Attendance cannot be marked on a
+                holiday, and the day does not count towards attendance percentages.
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {attendance && !attendance.isWorkingDay && !attendance.holiday && (
             <Alert>
               <AlertTriangle className="size-4" />
               <AlertDescription>
@@ -276,7 +285,13 @@ export default function AttendancePage() {
                 <p className="text-sm text-muted-foreground">
                   {markedCount} of {roster.length} marked · unmarked students stay unmarked
                 </p>
-                <Button type="button" variant="outline" size="sm" onClick={markAllPresent}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={markAllPresent}
+                  disabled={Boolean(attendance?.holiday)}
+                >
                   Mark all present
                 </Button>
               </div>
@@ -363,7 +378,10 @@ export default function AttendancePage() {
               )}
 
               <div className="flex justify-end">
-                <Button onClick={() => void handleSave()} disabled={saving || markedCount === 0}>
+                <Button
+                  onClick={() => void handleSave()}
+                  disabled={saving || markedCount === 0 || Boolean(attendance?.holiday)}
+                >
                   {saving && <Loader2 className="size-4 animate-spin" />}
                   Save attendance
                 </Button>

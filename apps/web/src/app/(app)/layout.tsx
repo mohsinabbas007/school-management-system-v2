@@ -16,6 +16,8 @@ const TITLES: Record<string, string> = {
   '/students/new': 'Admit student',
   '/students/import': 'Import students',
   '/classes': 'Classes',
+  '/holidays': 'Holidays',
+  '/settings': 'Settings',
   '/change-password': 'Change password',
 };
 

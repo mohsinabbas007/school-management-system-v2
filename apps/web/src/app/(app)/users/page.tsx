@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/ui/page-header';
 import { api, ApiClientError } from '@/lib/api-client';
 import { roleLabel, useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
@@ -109,17 +110,15 @@ export default function UsersPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-semibold tracking-tight">Users</h2>
-          <p className="text-muted-foreground">
-            {total} account{total === 1 ? '' : 's'} · create, edit and deactivate users by role.
-          </p>
-        </div>
-        <Button onClick={() => { setShowCreate((v) => !v); setEditing(null); }}>
-          <Plus className="size-4" /> Add user
-        </Button>
-      </div>
+      <PageHeader
+        title="Users"
+        description={`${total} account${total === 1 ? '' : 's'} · create, edit and deactivate users by role.`}
+        actions={
+          <Button onClick={() => { setShowCreate((v) => !v); setEditing(null); }}>
+            <Plus className="size-4" /> Add user
+          </Button>
+        }
+      />
 
       {notice && (
         <Alert variant={notice.kind === 'error' ? 'destructive' : 'success'}>

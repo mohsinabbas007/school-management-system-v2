@@ -29,6 +29,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { resolveUploadsDir } from '../../common/uploads-dir';
 import type { Prisma } from '@prisma/client';
 import * as XLSX from 'xlsx';
 import { randomUUID } from 'node:crypto';
@@ -122,7 +123,7 @@ export class ExpensesService {
     private readonly settings: SettingsService,
     config: ConfigService,
   ) {
-    this.uploadsDir = config.get<string>('UPLOADS_DIR', 'uploads');
+    this.uploadsDir = resolveUploadsDir(config.get<string>('UPLOADS_DIR', 'uploads'));
     const maxMb = config.get<number>('UPLOADS_MAX_FILE_MB', 10);
     this.maxFileBytes = maxMb * 1024 * 1024;
   }

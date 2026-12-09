@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/ui/page-header';
 import { api, ApiClient, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { expenseStatusClasses } from '@/lib/expenses';
@@ -128,39 +129,37 @@ export default function ExpensesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-semibold tracking-tight">Expenses</h2>
-          <p className="text-muted-foreground">
-            School spending with an approval workflow — record, approve, pay.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" asChild>
-            <Link href="/expenses/reports">Reports</Link>
-          </Button>
-          <Button variant="outline" asChild>
-            <Link href="/expenses/categories">Categories</Link>
-          </Button>
-          <Button variant="outline" asChild>
-            <Link href="/expenses/vendors">Vendors</Link>
-          </Button>
-          <Button variant="outline" disabled={exporting} onClick={() => void handleExport('xlsx')}>
-            {exporting ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
-            Excel
-          </Button>
-          <Button variant="outline" disabled={exporting} onClick={() => void handleExport('csv')}>
-            CSV
-          </Button>
-          {canRecord && (
-            <Button asChild>
-              <Link href="/expenses/new">
-                <Plus className="size-4" /> New expense
-              </Link>
+      <PageHeader
+        title="Expenses"
+        description="School spending with an approval workflow — record, approve, pay."
+        actions={
+          <>
+            <Button variant="outline" asChild>
+              <Link href="/expenses/reports">Reports</Link>
             </Button>
-          )}
-        </div>
-      </div>
+            <Button variant="outline" asChild>
+              <Link href="/expenses/categories">Categories</Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link href="/expenses/vendors">Vendors</Link>
+            </Button>
+            <Button variant="outline" disabled={exporting} onClick={() => void handleExport('xlsx')}>
+              {exporting ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
+              Excel
+            </Button>
+            <Button variant="outline" disabled={exporting} onClick={() => void handleExport('csv')}>
+              CSV
+            </Button>
+            {canRecord && (
+              <Button asChild>
+                <Link href="/expenses/new">
+                  <Plus className="size-4" /> New expense
+                </Link>
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {notice && (
         <Alert variant={notice.kind === 'error' ? 'destructive' : 'default'}>

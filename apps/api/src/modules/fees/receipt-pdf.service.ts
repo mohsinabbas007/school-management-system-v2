@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { resolveUploadsDir } from '../../common/uploads-dir';
 import { ConfigService } from '@nestjs/config';
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import * as fs from 'node:fs/promises';
@@ -48,7 +49,7 @@ export class ReceiptPdfService {
     private readonly config: ConfigService,
     private readonly prisma: PrismaService,
   ) {
-    this.uploadsDir = config.get<string>('UPLOADS_DIR', 'uploads');
+    this.uploadsDir = resolveUploadsDir(config.get<string>('UPLOADS_DIR', 'uploads'));
   }
 
   /** Render a receipt PDF and return it as a Buffer. */

@@ -14,8 +14,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PrintButton } from '@/components/ui/print-button';
+import { PrintHeader } from '@/components/ui/print-header';
 import { api, ApiClient, ApiClientError } from '@/lib/api-client';
-import { useSchoolName } from '@/lib/settings-context';
 import { cn } from '@/lib/utils';
 
 type Notice = { kind: 'success' | 'error'; message: string } | null;
@@ -30,7 +30,6 @@ function daysInMonth(year: number, month: number): number {
 }
 
 export default function MonthlyReportPage() {
-  const schoolName = useSchoolName();
   const [classes, setClasses] = useState<PublicClass[]>([]);
   const [classId, setClassId] = useState('');
   const [sectionId, setSectionId] = useState('');
@@ -112,15 +111,10 @@ export default function MonthlyReportPage() {
   return (
     <div className="space-y-6">
       {/* Paper header — only visible on the printout. */}
-      <div className="print-only">
-        <h1 className="text-xl font-bold">{schoolName}</h1>
-        <p className="text-sm font-semibold">Monthly Attendance Report</p>
-        <p className="text-sm">
-          {selectedClass?.name ?? ''} {selectedSection?.name ?? ''} · {monthLabel} · Printed{' '}
-          {new Date().toLocaleDateString()}
-        </p>
-        <hr className="my-3 border-black" />
-      </div>
+      <PrintHeader
+        title="Monthly Attendance Report"
+        subtitle={`${selectedClass?.name ?? ''} ${selectedSection?.name ?? ''} · ${monthLabel}`}
+      />
 
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div>

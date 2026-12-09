@@ -5,8 +5,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { Algorithm, hash } from '@node-rs/argon2';
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
+import { ConfigService } from '@nestjs/config';
+import { resolveUploadsDir } from '../../common/uploads-dir';
+import { validateImageFile } from '../../common/image-file';
 import type {
   AttendanceSummary,
   PublicAdvance,
@@ -25,6 +30,7 @@ import type {
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import type { DownloadableFile } from '../students/documents.service';
 import { StudentsService } from '../students/students.service';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import {
@@ -89,12 +95,17 @@ function addDays(date: Date, days: number): Date {
  */
 @Injectable()
 export class TeachersService {
+  private readonly uploadsDir: string;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly students: StudentsService,
     private readonly settings: SettingsService,
-  ) {}
+    config: ConfigService,
+  ) {
+    this.uploadsDir = resolveUploadsDir(config.get<string>('UPLOADS_DIR', 'uploads'));
+  }
 
   // ── Scoping helpers ─────────────────────────────────────────────────────
 
@@ -359,6 +370,90 @@ export class TeachersService {
       entityId: profile.id,
       after: { employeeNo: profile.employeeNo },
     });
+  }
+
+  // ── Profile photo (Phase 2 Step 5) ──────────────────────────────────────
+  //
+  // Mirrors the student photo: a FileObject under uploads/photos/teachers/,
+  // linked from StaffProfile.photoFileId. Replacing a photo unlinks the old
+  // FileObject (the file itself is kept on record). Reading follows the same
+  // scoping as the profile itself (a teacher reads only their own photo).
+
+  async uploadPhoto(
+    actor: AuthenticatedUser,
+    profileId: string,
+    file: Express.Multer.File,
+  ): Promise<PublicTeacher> {
+    this.assertCanWrite(actor);
+    validateImageFile(file, 'Photo');
+    const profile = await this.assertCanReadTeacher(actor, profileId);
+    const safeName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const storageKey = `photos/teachers/${randomUUID()}-${safeName}`;
+    const filePath = path.join(this.uploadsDir, storageKey);
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    await fs.writeFile(filePath, file.buffer);
+    try {
+      const fileObject = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.fileObject.create({
+          data: {
+            storageKey,
+            originalName: file.originalname,
+            mimeType: file.mimetype,
+            sizeBytes: file.size,
+            uploadedById: actor.id,
+          },
+        });
+        await tx.staffProfile.update({ where: { id: profile.id }, data: { photoFileId: created.id } });
+        return created;
+      });
+      await this.audit.write({
+        actorId: actor.id,
+        action: 'TEACHER_PHOTO_UPLOADED',
+        entityType: 'StaffProfile',
+        entityId: profile.id,
+        before: { hasPhoto: profile.photoFileId !== null },
+        after: { hasPhoto: true, fileName: fileObject.originalName, sizeBytes: fileObject.sizeBytes },
+      });
+      return this.toPublicTeacher(await this.loadProfileWithUser(profile.id));
+    } catch (err) {
+      await fs.unlink(filePath).catch(() => undefined);
+      throw err;
+    }
+  }
+
+  async getPhoto(actor: AuthenticatedUser, profileId: string): Promise<DownloadableFile> {
+    const profile = await this.assertCanReadTeacher(actor, profileId);
+    const withPhoto = await this.prisma.staffProfile.findUnique({
+      where: { id: profile.id },
+      include: { photoFile: true },
+    });
+    if (!withPhoto?.photoFile) throw new NotFoundException('This teacher has no photo');
+    const filePath = path.join(this.uploadsDir, withPhoto.photoFile.storageKey);
+    await fs.access(filePath).catch(() => {
+      throw new NotFoundException('The stored photo file is missing');
+    });
+    return {
+      filePath,
+      fileName: withPhoto.photoFile.originalName,
+      mimeType: withPhoto.photoFile.mimeType,
+      sizeBytes: withPhoto.photoFile.sizeBytes,
+    };
+  }
+
+  async deletePhoto(actor: AuthenticatedUser, profileId: string): Promise<PublicTeacher> {
+    this.assertCanWrite(actor);
+    const profile = await this.assertCanReadTeacher(actor, profileId);
+    if (!profile.photoFileId) throw new NotFoundException('This teacher has no photo');
+    await this.prisma.staffProfile.update({ where: { id: profile.id }, data: { photoFileId: null } });
+    await this.audit.write({
+      actorId: actor.id,
+      action: 'TEACHER_PHOTO_REMOVED',
+      entityType: 'StaffProfile',
+      entityId: profile.id,
+      before: { hasPhoto: true },
+      after: { hasPhoto: false },
+    });
+    return this.toPublicTeacher(await this.loadProfileWithUser(profile.id));
   }
 
   // ── Assignments ─────────────────────────────────────────────────────────
@@ -729,6 +824,7 @@ export class TeachersService {
       designation: row.designation,
       dateOfJoining: toDateString(row.dateOfJoining),
       status: row.status,
+      hasPhoto: row.photoFileId !== null,
       classNames,
       subjectNames,
     };

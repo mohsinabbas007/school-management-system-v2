@@ -93,7 +93,7 @@ describe('ImportService', () => {
 
   function mockLookups(
     classes: Array<{ id: string; name: string; sections: Array<{ id: string; name: string }> }> = [
-      { id: 'class-1', name: 'Grade 1', sections: [{ id: 'section-1', name: 'A' }] },
+      { id: 'class-1', name: 'Class-1', sections: [{ id: 'section-1', name: 'A' }] },
     ],
     admissionNos: string[] = [],
     rollNos: Array<{ classId: string; sectionId: string; rollNo: number }> = [],
@@ -106,7 +106,7 @@ describe('ImportService', () => {
   describe('parseFile', () => {
     it('parses an xlsx file into rows keyed by canonical field name', () => {
       const rows = service.parseFile(
-        file(xlsxBuffer([HEADERS, ['Ayesha', 'Khan', '2019-03-12', 'FEMALE', 'Grade 1', 'A']])),
+        file(xlsxBuffer([HEADERS, ['Ayesha', 'Khan', '2019-03-12', 'FEMALE', 'Class-1', 'A']])),
       );
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({ firstName: 'Ayesha', lastName: 'Khan', gender: 'FEMALE', __row: 2 });
@@ -114,15 +114,15 @@ describe('ImportService', () => {
 
     it('parses a csv file', () => {
       const rows = service.parseFile(
-        file(csvBuffer('First Name,Last Name,Date of Birth,Gender,Class,Section\nOmar,Ali,2019-05-02,MALE,Grade 1,A\n'), 'import.csv'),
+        file(csvBuffer('First Name,Last Name,Date of Birth,Gender,Class,Section\nOmar,Ali,2019-05-02,MALE,Class-1,A\n'), 'import.csv'),
       );
       expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({ firstName: 'Omar', lastName: 'Ali', className: 'Grade 1' });
+      expect(rows[0]).toMatchObject({ firstName: 'Omar', lastName: 'Ali', className: 'Class-1' });
     });
 
     it('skips blank rows', () => {
       const rows = service.parseFile(
-        file(xlsxBuffer([HEADERS, ['Ayesha', 'Khan', '2019-03-12', 'FEMALE', 'Grade 1', 'A'], ['', '', '', '', '', '']])),
+        file(xlsxBuffer([HEADERS, ['Ayesha', 'Khan', '2019-03-12', 'FEMALE', 'Class-1', 'A'], ['', '', '', '', '', '']])),
       );
       expect(rows).toHaveLength(1);
     });
@@ -139,7 +139,7 @@ describe('ImportService', () => {
 
     it('rejects a file with more than 2000 rows', () => {
       const rows: unknown[][] = [HEADERS];
-      for (let i = 0; i < 2001; i++) rows.push(['A', 'B', '2019-01-01', 'FEMALE', 'Grade 1', 'A']);
+      for (let i = 0; i < 2001; i++) rows.push(['A', 'B', '2019-01-01', 'FEMALE', 'Class-1', 'A']);
       expect(() => service.parseFile(file(xlsxBuffer(rows)))).toThrow(/Too many rows/);
     });
   });
@@ -149,9 +149,9 @@ describe('ImportService', () => {
       mockLookups();
       const buffer = xlsxBuffer([
         [...HEADERS, 'Admission No'],
-        ['Ayesha', 'Khan', '2019-03-12', 'FEMALE', 'Grade 1', 'A', ''],
-        ['', 'Khan', '2019-03-12', 'FEMALE', 'Grade 1', 'A', ''],
-        ['Omar', 'Ali', 'not-a-date', 'MALE', 'Grade 9', 'A', ''],
+        ['Ayesha', 'Khan', '2019-03-12', 'FEMALE', 'Class-1', 'A', ''],
+        ['', 'Khan', '2019-03-12', 'FEMALE', 'Class-1', 'A', ''],
+        ['Omar', 'Ali', 'not-a-date', 'MALE', 'Class-9', 'A', ''],
       ]);
       const result = await service.dryRun(actor, file(buffer));
       expect(result.totalRows).toBe(3);
@@ -160,7 +160,7 @@ describe('ImportService', () => {
       const messages = result.errors.map((e) => e.message);
       expect(messages).toContain('First name is required');
       expect(messages).toContain('Date of birth is required and must be a valid date');
-      expect(messages).toContain('Class "Grade 9" does not exist in 2026-27');
+      expect(messages).toContain('Class "Class-9" does not exist in 2026-27');
       expect(result.preview[0]?.valid).toBe(true);
       expect(result.preview[1]?.valid).toBe(false);
     });
@@ -169,7 +169,7 @@ describe('ImportService', () => {
       mockLookups();
       const buffer = xlsxBuffer([
         [...HEADERS, 'Blood Group', 'Guardian Name', 'Guardian Relationship'],
-        ['Ayesha', 'Khan', '2019-03-12', 'FEMALE', 'Grade 1', 'A', 'O+', 'Sara Khan', 'SIBLING'],
+        ['Ayesha', 'Khan', '2019-03-12', 'FEMALE', 'Class-1', 'A', 'O+', 'Sara Khan', 'SIBLING'],
       ]);
       const result = await service.dryRun(actor, file(buffer));
       expect(result.validRows).toBe(1);
@@ -180,8 +180,8 @@ describe('ImportService', () => {
       mockLookups();
       const buffer = xlsxBuffer([
         [...HEADERS, 'Admission No'],
-        ['Ayesha', 'Khan', '2019-03-12', 'FEMALE', 'Grade 1', 'A', 'ADM-2026-0001'],
-        ['Omar', 'Ali', '2019-05-02', 'MALE', 'Grade 1', 'A', 'ADM-2026-0001'],
+        ['Ayesha', 'Khan', '2019-03-12', 'FEMALE', 'Class-1', 'A', 'ADM-2026-0001'],
+        ['Omar', 'Ali', '2019-05-02', 'MALE', 'Class-1', 'A', 'ADM-2026-0001'],
       ]);
       const result = await service.dryRun(actor, file(buffer));
       expect(result.validRows).toBe(1);
@@ -194,7 +194,7 @@ describe('ImportService', () => {
       mockLookups(undefined, ['ADM-2026-0001']);
       const buffer = xlsxBuffer([
         [...HEADERS, 'Admission No'],
-        ['Ayesha', 'Khan', '2019-03-12', 'FEMALE', 'Grade 1', 'A', 'ADM-2026-0001'],
+        ['Ayesha', 'Khan', '2019-03-12', 'FEMALE', 'Class-1', 'A', 'ADM-2026-0001'],
       ]);
       const result = await service.dryRun(actor, file(buffer));
       expect(result.validRows).toBe(0);
@@ -205,18 +205,18 @@ describe('ImportService', () => {
       mockLookups(undefined, [], [{ classId: 'class-1', sectionId: 'section-1', rollNo: 1 }]);
       const buffer = xlsxBuffer([
         [...HEADERS, 'Roll No'],
-        ['Ayesha', 'Khan', '2019-03-12', 'FEMALE', 'Grade 1', 'A', '1'],
+        ['Ayesha', 'Khan', '2019-03-12', 'FEMALE', 'Class-1', 'A', '1'],
       ]);
       const result = await service.dryRun(actor, file(buffer));
       expect(result.validRows).toBe(0);
-      expect(result.errors.map((e) => e.message)).toContain('Roll number 1 is already taken in Grade 1 A');
+      expect(result.errors.map((e) => e.message)).toContain('Roll number 1 is already taken in Class-1 A');
     });
 
     it('flags a future date of birth and an invalid guardian email', async () => {
       mockLookups();
       const buffer = xlsxBuffer([
         [...HEADERS, 'Guardian Name', 'Guardian Email'],
-        ['Ayesha', 'Khan', '2030-03-12', 'FEMALE', 'Grade 1', 'A', 'Ahmed Khan', 'not-an-email'],
+        ['Ayesha', 'Khan', '2030-03-12', 'FEMALE', 'Class-1', 'A', 'Ahmed Khan', 'not-an-email'],
       ]);
       const result = await service.dryRun(actor, file(buffer));
       expect(result.validRows).toBe(0);

@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/ui/page-header';
 import { ProgressBar } from '@/components/syllabus/progress-bar';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
@@ -92,26 +93,24 @@ export default function SyllabusPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Syllabus</h1>
-          <p className="text-sm text-muted-foreground">
-            One syllabus per class, subject and term, with topic completion tracking.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" asChild>
-            <Link href="/syllabus/progress">Progress overview</Link>
-          </Button>
-          {canManage && (
-            <Button asChild>
-              <Link href="/syllabus/new">
-                <Plus className="size-4" /> New syllabus
-              </Link>
+      <PageHeader
+        title="Syllabus"
+        description="One syllabus per class, subject and term, with topic completion tracking."
+        actions={
+          <>
+            <Button variant="outline" asChild>
+              <Link href="/syllabus/progress">Progress overview</Link>
             </Button>
-          )}
-        </div>
-      </div>
+            {canManage && (
+              <Button asChild>
+                <Link href="/syllabus/new">
+                  <Plus className="size-4" /> New syllabus
+                </Link>
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {notice && (
         <Alert variant={notice.kind === 'error' ? 'destructive' : 'default'}>

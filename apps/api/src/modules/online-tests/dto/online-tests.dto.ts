@@ -117,7 +117,7 @@ export class UpdateOnlineQuestionDto {
 }
 
 export class CreateOnlineTestDto {
-  @ApiProperty({ example: 'Grade 1 English — Weekly Quiz' })
+  @ApiProperty({ example: 'Class-1 English — Weekly Quiz' })
   @IsString()
   @MinLength(1)
   @MaxLength(200)

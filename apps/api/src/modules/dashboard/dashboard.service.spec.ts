@@ -44,7 +44,7 @@ describe('DashboardService (mocked Prisma)', () => {
     byClass: [
       {
         classId: 'class-1',
-        className: 'Grade 1',
+        className: 'Class-1',
         sectionId: 'section-1a',
         sectionName: 'A',
         present: 2,
@@ -244,7 +244,7 @@ describe('DashboardService (mocked Prisma)', () => {
           id: 'section-1a',
           name: 'A',
           classId: 'class-1',
-          class: { id: 'class-1', name: 'Grade 1' },
+          class: { id: 'class-1', name: 'Class-1' },
         },
       ]);
       prisma.syllabus.findMany.mockResolvedValue([
@@ -267,7 +267,7 @@ describe('DashboardService (mocked Prisma)', () => {
       expect(summary.incomeVsExpenses).toBeNull();
       expect(summary.finance).toBeNull();
       expect(summary.myClasses).toHaveLength(1);
-      expect(summary.myClasses?.[0]!.className).toBe('Grade 1');
+      expect(summary.myClasses?.[0]!.className).toBe('Class-1');
       expect(summary.myClasses?.[0]!.todayAttendance?.present).toBe(2);
       expect(summary.myClasses?.[0]!.syllabusProgressPercent).toBe(50);
       expect(summary.myClasses?.[0]!.pendingMarkEntry).toEqual([]);
@@ -286,7 +286,7 @@ describe('DashboardService (mocked Prisma)', () => {
       prisma.enrollment.findFirst.mockResolvedValue({
         id: 'enr-1',
         student: { id: 'student-1', firstName: 'Ayesha', lastName: 'Khan', admissionNo: 'ADM-2026-0001' },
-        class: { name: 'Grade 1' },
+        class: { name: 'Class-1' },
         section: { name: 'A' },
       });
       const summary = await service.getSummary(studentUser, {});
@@ -297,7 +297,7 @@ describe('DashboardService (mocked Prisma)', () => {
       expect(summary.activity).toEqual([]);
       expect(audit.listRecent).not.toHaveBeenCalled();
       expect(summary.myOverview?.studentName).toBe('Ayesha Khan');
-      expect(summary.myOverview?.className).toBe('Grade 1');
+      expect(summary.myOverview?.className).toBe('Class-1');
       expect(summary.myOverview?.feesDueMinor).toBe(0);
       expect(summary.myOverview?.attendance.workingDays).toBeGreaterThan(0);
       expect(summary.children).toBeNull();
@@ -320,7 +320,7 @@ describe('DashboardService (mocked Prisma)', () => {
             lastName: 'Khan',
             admissionNo: id === 'student-1' ? 'ADM-2026-0001' : 'ADM-2026-0002',
           },
-          class: { name: 'Grade 1' },
+          class: { name: 'Class-1' },
           section: { name: 'A' },
         });
       });

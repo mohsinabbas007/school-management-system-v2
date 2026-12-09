@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { resolveUploadsDir } from '../../common/uploads-dir';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { ConfigService } from '@nestjs/config';
@@ -54,7 +55,7 @@ export class DocumentsService {
     private readonly students: StudentsService,
     config: ConfigService,
   ) {
-    this.uploadsDir = config.get<string>('UPLOADS_DIR', 'uploads');
+    this.uploadsDir = resolveUploadsDir(config.get<string>('UPLOADS_DIR', 'uploads'));
     const maxMb = config.get<number>('UPLOADS_MAX_FILE_MB', 10);
     this.maxFileBytes = maxMb * 1024 * 1024;
   }

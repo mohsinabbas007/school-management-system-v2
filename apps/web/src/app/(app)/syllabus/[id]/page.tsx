@@ -26,8 +26,10 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useToast } from '@/components/ui/toast';
 import { PrintButton } from '@/components/ui/print-button';
 import { ProgressBar } from '@/components/syllabus/progress-bar';
 import { api, ApiClient, ApiClientError } from '@/lib/api-client';
@@ -57,6 +59,8 @@ export default function SyllabusDetailPage() {
   const [syllabus, setSyllabus] = useState<PublicSyllabus | null>(null);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<Notice>(null);
+  const { confirm, dialog } = useConfirm();
+  const toast = useToast();
 
   const [newTopicTitle, setNewTopicTitle] = useState('');
   const [newTopicStart, setNewTopicStart] = useState('');
@@ -167,10 +171,19 @@ export default function SyllabusDetailPage() {
   }
 
   async function handleDeleteTopic(topic: PublicSyllabusTopic) {
-    if (!window.confirm(`Delete the topic “${topic.title}”? The remaining topics are resequenced.`)) return;
+    if (
+      !(await confirm({
+        title: `Delete the topic “${topic.title}”?`,
+        description: 'The remaining topics are resequenced. This cannot be undone.',
+        confirmLabel: 'Delete',
+        variant: 'destructive',
+      }))
+    ) {
+      return;
+    }
     try {
       await api.deleteSyllabusTopic(id, topic.id);
-      setNotice({ kind: 'success', message: 'Topic deleted.' });
+      toast.success('Topic deleted.');
       await load();
     } catch (err) {
       fail(err, 'Could not delete the topic.');
@@ -213,10 +226,19 @@ export default function SyllabusDetailPage() {
   }
 
   async function handleDeleteAttachment(attachmentId: string, title: string) {
-    if (!window.confirm(`Remove the attachment “${title}”? The file itself is kept on record.`)) return;
+    if (
+      !(await confirm({
+        title: `Remove the attachment “${title}”?`,
+        description: 'The file itself is kept on record.',
+        confirmLabel: 'Remove',
+        variant: 'destructive',
+      }))
+    ) {
+      return;
+    }
     try {
       await api.deleteSyllabusAttachment(id, attachmentId);
-      setNotice({ kind: 'success', message: 'Attachment removed.' });
+      toast.success('Attachment removed.');
       await load();
     } catch (err) {
       fail(err, 'Could not remove the attachment.');
@@ -225,7 +247,16 @@ export default function SyllabusDetailPage() {
 
   async function handleDeleteSyllabus() {
     if (!syllabus) return;
-    if (!window.confirm(`Delete the syllabus “${syllabus.title}”? It is soft-deleted; its topics stay on record.`)) return;
+    if (
+      !(await confirm({
+        title: `Delete the syllabus “${syllabus.title}”?`,
+        description: 'It is soft-deleted; its topics stay on record.',
+        confirmLabel: 'Delete',
+        variant: 'destructive',
+      }))
+    ) {
+      return;
+    }
     try {
       await api.deleteSyllabus(id);
       router.push('/syllabus');
@@ -294,6 +325,7 @@ export default function SyllabusDetailPage() {
           <AlertDescription>{notice.message}</AlertDescription>
         </Alert>
       )}
+      {dialog}
 
       <Card className="print-card">
         <CardHeader>

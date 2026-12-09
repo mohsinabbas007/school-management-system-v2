@@ -9,6 +9,7 @@ import type { PublicOnlineQuestion, PublicOnlineTest } from '@sms/shared';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatDateTime, onlineTestStatusClasses, questionTypeClasses, testAttemptStatusClasses } from '@/lib/online-tests';
@@ -35,6 +36,7 @@ export default function TestDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [action, setAction] = useState<string | null>(null);
+  const { confirm, dialog } = useConfirm();
   const [showPicker, setShowPicker] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
   const [title, setTitle] = useState('');
@@ -125,6 +127,7 @@ export default function TestDetailPage() {
 
   return (
     <div className="space-y-6">
+      {dialog}
       <div>
         <Link href="/tests" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="size-4" /> Online Tests
@@ -189,12 +192,21 @@ export default function TestDetailPage() {
                     variant="destructive"
                     disabled={action !== null}
                     onClick={() => {
-                      if (window.confirm('Delete this draft test? Its questions stay in the bank.')) {
-                        void runAction('delete', async () => {
-                          await api.deleteOnlineTest(id);
-                          router.push('/tests');
-                        });
-                      }
+                      void (async () => {
+                        if (
+                          await confirm({
+                            title: 'Delete this draft test?',
+                            description: 'Its questions stay in the bank. This cannot be undone.',
+                            confirmLabel: 'Delete',
+                            variant: 'destructive',
+                          })
+                        ) {
+                          void runAction('delete', async () => {
+                            await api.deleteOnlineTest(id);
+                            router.push('/tests');
+                          });
+                        }
+                      })();
                     }}
                   >
                     Delete
@@ -206,9 +218,20 @@ export default function TestDetailPage() {
                   variant="outline"
                   disabled={action !== null}
                   onClick={() => {
-                    if (window.confirm('Close this test now? Any attempt in progress will be auto-submitted with the answers saved so far.')) {
-                      void runAction('close', async () => { await api.closeOnlineTest(id); });
-                    }
+                    void (async () => {
+                      if (
+                        await confirm({
+                          title: 'Close this test now?',
+                          description:
+                            'Any attempt in progress will be auto-submitted with the answers saved so far.',
+                          confirmLabel: 'Close test',
+                        })
+                      ) {
+                        void runAction('close', async () => {
+                          await api.closeOnlineTest(id);
+                        });
+                      }
+                    })();
                   }}
                 >
                   {action === 'close' ? 'Closing…' : 'Close test'}

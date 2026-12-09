@@ -7,8 +7,10 @@ import type { PublicClass, PublicOnlineQuestion, PublicSubject } from '@sms/shar
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useToast } from '@/components/ui/toast';
 import { QuestionForm, emptyQuestionValues, questionToValues, type QuestionFormSubmitValues } from '@/components/online-tests/question-form';
 import { questionTypeClasses } from '@/lib/online-tests';
 import { AlertTriangle, ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -34,6 +36,8 @@ export default function QuestionBankPage() {
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<PublicOnlineQuestion | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const { confirm, dialog } = useConfirm();
+  const toast = useToast();
   const pageSize = 20;
 
   const load = useCallback(async () => {
@@ -97,6 +101,7 @@ export default function QuestionBankPage() {
     setDeletingId(id);
     try {
       await api.deleteOnlineQuestion(id);
+      toast.success('Question deleted.');
       await load();
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Could not delete the question.');
@@ -130,6 +135,7 @@ export default function QuestionBankPage() {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
+      {dialog}
 
       {showCreate && (
         <Card>
@@ -257,9 +263,22 @@ export default function QuestionBankPage() {
                               size="sm"
                               disabled={deletingId === q.id}
                               onClick={() => {
-                                if (window.confirm(`Delete this question?${q.usedInTests > 0 ? ` It is used in ${q.usedInTests} test(s) — it will be removed from draft tests only.` : ''}`)) {
-                                  void handleDelete(q.id);
-                                }
+                                void (async () => {
+                                  const usedNote =
+                                    q.usedInTests > 0
+                                      ? ` It is used in ${q.usedInTests} test(s) — it will be removed from draft tests only.`
+                                      : '';
+                                  if (
+                                    await confirm({
+                                      title: 'Delete this question?',
+                                      description: usedNote || 'This cannot be undone.',
+                                      confirmLabel: 'Delete',
+                                      variant: 'destructive',
+                                    })
+                                  ) {
+                                    void handleDelete(q.id);
+                                  }
+                                })();
                               }}
                             >
                               <Trash2 className="size-4 text-destructive" />

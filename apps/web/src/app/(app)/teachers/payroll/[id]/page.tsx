@@ -13,6 +13,7 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { PrintButton } from '@/components/ui/print-button';
 import { ApiClient, api, ApiClientError } from '@/lib/api-client';
@@ -36,6 +37,7 @@ export default function PayrollRunPage() {
   const [run, setRun] = useState<PublicPayrollRunDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<Notice>(null);
+  const { confirm, dialog } = useConfirm();
   const [busy, setBusy] = useState(false);
 
   const [payAmounts, setPayAmounts] = useState<Record<string, string>>({});
@@ -98,7 +100,16 @@ export default function PayrollRunPage() {
   }
 
   async function handleDelete() {
-    if (!window.confirm('Delete this draft run? Advance balances recovered in it are restored.')) return;
+    if (
+      !(await confirm({
+        title: 'Delete this draft run?',
+        description: 'Advance balances recovered in it are restored. This cannot be undone.',
+        confirmLabel: 'Delete',
+        variant: 'destructive',
+      }))
+    ) {
+      return;
+    }
     setBusy(true);
     setNotice(null);
     try {
@@ -189,6 +200,7 @@ export default function PayrollRunPage() {
           <AlertDescription>{notice.message}</AlertDescription>
         </Alert>
       )}
+      {dialog}
 
       {run.skipped.length > 0 && (
         <Alert>

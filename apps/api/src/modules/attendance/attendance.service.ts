@@ -20,6 +20,7 @@ import {
 import type { Prisma, StudentAttendance } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { HolidaysService } from '../holidays/holidays.service';
 import { StudentsService } from '../students/students.service';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import type {
@@ -123,6 +124,7 @@ export class AttendanceService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly holidays: HolidaysService,
     private readonly students: StudentsService,
   ) {}
 
@@ -138,6 +140,7 @@ export class AttendanceService {
     const year = await this.resolveAcademicYear(dto.academicYearId);
     await this.requireClassSection(year.id, dto.classId, dto.sectionId);
     await this.assertCanMark(actor, dto.classId, dto.date);
+    await this.assertNotHoliday(year.id, date);
 
     const enrolments = await this.activeEnrolments(year.id, dto.classId, dto.sectionId);
     const byStudent = new Map(enrolments.map((e) => [e.studentId, e]));
@@ -269,7 +272,7 @@ export class AttendanceService {
     const record = await this.prisma.studentAttendance.findUnique({
       where: { id },
       include: {
-        enrollment: { select: { classId: true, studentId: true } },
+        enrollment: { select: { classId: true, studentId: true, academicYearId: true } },
         markedBy: { select: { firstName: true, lastName: true } },
       },
     });
@@ -279,6 +282,7 @@ export class AttendanceService {
     // Same rules as marking: a teacher may only correct their own class,
     // and only for today (past corrections need an Admin).
     await this.assertCanMark(actor, record.enrollment.classId, toDateString(record.date));
+    await this.assertNotHoliday(record.enrollment.academicYearId, record.date);
 
     const newStatus = dto.status ?? record.status;
     const newNote = dto.note === undefined ? record.note : dto.note;
@@ -329,6 +333,7 @@ export class AttendanceService {
       academicYearId: year.id,
       isWorkingDay: day?.isWorkingDay ?? isWeekdayWorking(date),
       workingDayNote: day?.note ?? null,
+      holiday: await this.holidays.findCovering(year.id, date),
       roster: enrolments.map((e) => {
         const record = byEnrolment.get(e.id);
         return {
@@ -752,6 +757,20 @@ export class AttendanceService {
   private async schoolTimezone(): Promise<string> {
     const settings = await this.prisma.schoolSettings.findFirst();
     return settings?.timezone ?? DEFAULT_TIMEZONE;
+  }
+
+  /**
+   * Phase 2 Step 4: attendance cannot be marked on a holiday. Weekends
+   * keep the existing warn-and-allow behaviour (markBulk reports
+   * isWorkingDay); a holiday is a hard block naming the holiday.
+   */
+  private async assertNotHoliday(academicYearId: string, date: Date): Promise<void> {
+    const holiday = await this.holidays.findCovering(academicYearId, date);
+    if (holiday) {
+      throw new BadRequestException(
+        `Cannot mark attendance on ${holiday.name} — ${toDateString(date)} is a holiday`,
+      );
+    }
   }
 
   private async resolveAcademicYear(academicYearId?: string) {

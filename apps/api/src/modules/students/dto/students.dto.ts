@@ -394,7 +394,7 @@ export class CreateClassDto {
   @IsUUID()
   academicYearId?: string;
 
-  @ApiProperty({ example: 'Grade 1' })
+  @ApiProperty({ example: 'Class-1' })
   @IsString()
   @MinLength(1)
   @MaxLength(100)

@@ -2,13 +2,13 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsInt, IsOptional, IsString, Matches, MaxLength, Min } from 'class-validator';
 
 export class UpdateSettingsDto {
-  @ApiPropertyOptional({ example: 'Riyadh International School' })
+  @ApiPropertyOptional({ example: 'Qaid E Azam Model School' })
   @IsOptional()
   @IsString()
   @MaxLength(200)
   schoolName?: string;
 
-  @ApiPropertyOptional({ example: 'SAR' })
+  @ApiPropertyOptional({ example: 'PKR' })
   @IsOptional()
   @IsString()
   @Matches(/^[A-Z]{3}$/, { message: 'Currency must be a 3-letter ISO code' })
@@ -20,7 +20,7 @@ export class UpdateSettingsDto {
   @MaxLength(20)
   dateFormat?: string;
 
-  @ApiPropertyOptional({ example: 'Asia/Riyadh' })
+  @ApiPropertyOptional({ example: 'Asia/Karachi' })
   @IsOptional()
   @IsString()
   @MaxLength(60)
@@ -37,6 +37,24 @@ export class UpdateSettingsDto {
   @IsInt()
   @Min(0)
   invoiceDueDays?: number;
+
+  @ApiPropertyOptional({ example: 'Main Campus Road, Lahore' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  address?: string | null;
+
+  @ApiPropertyOptional({ example: '+92 300 000 0000' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  phone?: string | null;
+
+  @ApiPropertyOptional({ example: 'info@school.edu.pk' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  email?: string | null;
 }
 
 export class PublicSettingsDto {
@@ -57,4 +75,16 @@ export class PublicSettingsDto {
 
   @ApiProperty()
   invoiceDueDays!: number;
+
+  @ApiProperty({ description: 'True when a school logo is uploaded (GET /settings/logo)' })
+  hasLogo!: boolean;
+
+  @ApiProperty({ nullable: true })
+  address!: string | null;
+
+  @ApiProperty({ nullable: true })
+  phone!: string | null;
+
+  @ApiProperty({ nullable: true })
+  email!: string | null;
 }

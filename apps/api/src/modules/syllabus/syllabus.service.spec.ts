@@ -20,7 +20,7 @@ describe('SyllabusService (mocked Prisma)', () => {
   const otherTeacher = { ...admin, id: 'teacher-2', email: 'other@school.local', role: 'TEACHER' as const };
   const parent = { ...admin, id: 'parent-1', email: 'parent@school.local', role: 'PARENT' as const };
 
-  const classRow = { id: 'class-1', name: 'Grade 1' };
+  const classRow = { id: 'class-1', name: 'Class-1' };
   const subjectRow = { id: 'subject-1', name: 'English', code: 'ENG' };
   const termRow = {
     id: 'term-1',
@@ -372,7 +372,7 @@ describe('SyllabusService (mocked Prisma)', () => {
       prisma.class.findMany.mockResolvedValue([
         {
           id: 'class-1',
-          name: 'Grade 1',
+          name: 'Class-1',
           classSubjects: [{ subjectId: 'subject-1', subject: subjectRow }],
           syllabi: [],
         },
@@ -381,7 +381,7 @@ describe('SyllabusService (mocked Prisma)', () => {
       expect(rows).toEqual([
         {
           classId: 'class-1',
-          className: 'Grade 1',
+          className: 'Class-1',
           subjectId: 'subject-1',
           subjectName: 'English',
           subjectCode: 'ENG',
@@ -398,7 +398,7 @@ describe('SyllabusService (mocked Prisma)', () => {
       prisma.class.findMany.mockResolvedValue([
         {
           id: 'class-1',
-          name: 'Grade 1',
+          name: 'Class-1',
           classSubjects: [{ subjectId: 'subject-1', subject: subjectRow }],
           syllabi: [
             {

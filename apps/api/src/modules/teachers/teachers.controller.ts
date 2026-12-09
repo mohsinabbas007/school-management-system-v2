@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -7,9 +8,15 @@ import {
   Patch,
   Post,
   Query,
+  Res,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { createReadStream } from 'node:fs';
+import type { Response } from 'express';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -54,6 +61,52 @@ export class TeachersController {
   @ApiOperation({ summary: 'Teacher detail: profile, assignments, leave, salary, payslips' })
   async get(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
     return this.teachers.getTeacher(user, id);
+  }
+
+  // ── Profile photo (Phase 2 Step 5) ──────────────────────────────────────
+
+  @Post(':id/photo')
+  @Roles(...MANAGERS)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 2 * 1024 * 1024 },
+      fileFilter: (_req, file, cb) => {
+        const ok = file.mimetype === 'image/jpeg' || file.mimetype === 'image/png';
+        cb(ok ? null : new BadRequestException('Photo must be a JPG or PNG image'), ok);
+      },
+    }),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Upload a teacher profile photo (JPG/PNG, max 2 MB)' })
+  @ApiResponse({ status: 400, description: 'File too large or of a disallowed type' })
+  uploadPhoto(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.teachers.uploadPhoto(user, id, file);
+  }
+
+  @Get(':id/photo')
+  @Roles(...READERS)
+  @ApiOperation({ summary: 'Download a teacher profile photo (permission-checked, same scope as the profile)' })
+  async downloadPhoto(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const file = await this.teachers.getPhoto(user, id);
+    res.setHeader('Content-Type', file.mimeType);
+    res.setHeader('Content-Length', String(file.sizeBytes));
+    res.setHeader('Content-Disposition', `inline; filename="${file.fileName.replace(/"/g, '')}"`);
+    createReadStream(file.filePath).pipe(res);
+  }
+
+  @Delete(':id/photo')
+  @Roles(...MANAGERS)
+  @ApiOperation({ summary: 'Remove a teacher profile photo (the file is kept on record)' })
+  deletePhoto(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.teachers.deletePhoto(user, id);
   }
 
   @Patch(':id')

@@ -1,9 +1,17 @@
 import { ConflictException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { AuditService } from '../audit/audit.service';
 import { RefreshTokenService } from '../auth/refresh-token.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StudentsService } from './students.service';
+
+jest.mock('node:fs/promises', () => ({
+  mkdir: jest.fn().mockResolvedValue(undefined),
+  writeFile: jest.fn().mockResolvedValue(undefined),
+  unlink: jest.fn().mockResolvedValue(undefined),
+  access: jest.fn().mockResolvedValue(undefined),
+}));
 
 /**
  * Unit tests for StudentsService with a mocked Prisma layer — RBAC
@@ -17,6 +25,7 @@ describe('StudentsService', () => {
     student: {
       findFirst: jest.Mock;
       findUnique: jest.Mock;
+      findUniqueOrThrow: jest.Mock;
       findMany: jest.Mock;
       create: jest.Mock;
       update: jest.Mock;
@@ -43,6 +52,7 @@ describe('StudentsService', () => {
     class: { findFirst: jest.Mock };
     section: { findFirst: jest.Mock; findMany: jest.Mock };
     classSubject: { findMany: jest.Mock };
+    fileObject: { create: jest.Mock };
     user: { findUnique: jest.Mock; create: jest.Mock };
     $transaction: jest.Mock;
     $queryRaw: jest.Mock;
@@ -72,7 +82,7 @@ describe('StudentsService', () => {
   };
   const classRow = {
     id: 'class-1',
-    name: 'Grade 1',
+    name: 'Class-1',
     level: 1,
     academicYearId: 'year-1',
     deletedAt: null,
@@ -99,6 +109,7 @@ describe('StudentsService', () => {
       student: {
         findFirst: jest.fn(),
         findUnique: jest.fn(),
+        findUniqueOrThrow: jest.fn(),
         findMany: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
@@ -125,6 +136,7 @@ describe('StudentsService', () => {
       class: { findFirst: jest.fn() },
       section: { findFirst: jest.fn(), findMany: jest.fn() },
       classSubject: { findMany: jest.fn() },
+      fileObject: { create: jest.fn() },
       user: { findUnique: jest.fn(), create: jest.fn() },
       $transaction: jest.fn(),
       $queryRaw: jest.fn(),
@@ -142,6 +154,7 @@ describe('StudentsService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: AuditService, useValue: audit },
         { provide: RefreshTokenService, useValue: refreshTokens },
+        { provide: ConfigService, useValue: { get: jest.fn().mockReturnValue('uploads') } },
       ],
     }).compile();
 
@@ -355,6 +368,94 @@ describe('StudentsService', () => {
       expect(refreshTokens.revokeAllForUser).toHaveBeenCalledWith('user-1');
       expect(audit.write).toHaveBeenCalledWith(
         expect.objectContaining({ action: 'STUDENT_DEACTIVATED', entityId: 'stu-1' }),
+      );
+    });
+  });
+
+  describe('profile photo (Phase 2 Step 5)', () => {
+    const fullRow = (photoFileId: string | null) => ({
+      id: 'stu-1',
+      admissionNo: 'ADM-2026-0001',
+      firstName: 'Ayesha',
+      lastName: 'Khan',
+      dateOfBirth: new Date('2019-03-12'),
+      gender: 'FEMALE',
+      bloodGroup: null,
+      email: null,
+      phone: null,
+      address: null,
+      admissionDate: new Date('2026-08-15'),
+      status: 'ACTIVE',
+      photoFileId,
+      enrollments: [],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const photoFile = {
+      originalname: 'photo.jpg',
+      mimetype: 'image/jpeg',
+      size: 1234,
+      buffer: Buffer.from('fake-jpg'),
+    } as unknown as Express.Multer.File;
+
+    it('uploads a photo, links it and audits the upload', async () => {
+      mockCurrentYear();
+      prisma.student.findFirst.mockResolvedValue({ ...fullRow(null) });
+      const tx = {
+        fileObject: {
+          create: jest.fn().mockResolvedValue({ id: 'file-1', originalName: 'photo.jpg', sizeBytes: 1234 }),
+        },
+        student: { update: jest.fn().mockResolvedValue({}) },
+      };
+      prisma.$transaction.mockImplementation((cb: (t: unknown) => unknown) => cb(tx));
+      prisma.student.findUniqueOrThrow.mockResolvedValue(fullRow('file-1'));
+
+      const result = await service.uploadPhoto(admin, 'stu-1', photoFile);
+      expect(result.hasPhoto).toBe(true);
+      expect(tx.fileObject.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ storageKey: expect.stringContaining('photos/students/') }) }),
+      );
+      expect(audit.write).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'STUDENT_PHOTO_UPLOADED', entityId: 'stu-1' }),
+      );
+    });
+
+    it('rejects a non-image upload before touching the database', async () => {
+      await expect(
+        service.uploadPhoto(admin, 'stu-1', { ...photoFile, mimetype: 'application/pdf' }),
+      ).rejects.toThrow('JPG or PNG');
+      expect(prisma.student.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('returns the photo file for a reader in scope', async () => {
+      prisma.student.findFirst.mockResolvedValue({
+        ...fullRow('file-1'),
+        photoFile: {
+          storageKey: 'photos/students/x.jpg',
+          originalName: 'photo.jpg',
+          mimeType: 'image/jpeg',
+          sizeBytes: 1234,
+        },
+      });
+      const file = await service.getPhoto(admin, 'stu-1');
+      expect(file.fileName).toBe('photo.jpg');
+      expect(file.mimeType).toBe('image/jpeg');
+    });
+
+    it('removes the photo, unlinks it and audits the removal', async () => {
+      mockCurrentYear();
+      prisma.student.findFirst.mockResolvedValue({ ...fullRow('file-1') });
+      prisma.student.update.mockResolvedValue({ ...fullRow(null) });
+      prisma.student.findUniqueOrThrow.mockResolvedValue(fullRow(null));
+
+      const result = await service.deletePhoto(admin, 'stu-1');
+      expect(result.hasPhoto).toBe(false);
+      expect(prisma.student.update).toHaveBeenCalledWith({
+        where: { id: 'stu-1' },
+        data: { photoFileId: null },
+      });
+      expect(audit.write).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'STUDENT_PHOTO_REMOVED', entityId: 'stu-1' }),
       );
     });
   });

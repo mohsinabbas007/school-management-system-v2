@@ -17,8 +17,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PrintButton } from '@/components/ui/print-button';
+import { PrintHeader } from '@/components/ui/print-header';
 import { api, ApiClient, ApiClientError } from '@/lib/api-client';
-import { useSchoolName, useSettings } from '@/lib/settings-context';
+import { useSettings } from '@/lib/settings-context';
 
 type Notice = { kind: 'success' | 'error'; message: string } | null;
 
@@ -33,7 +34,6 @@ function todayStr(): string {
 
 export default function CollectionReportsPage() {
   const { settings } = useSettings();
-  const schoolName = useSchoolName();
   const currency = settings?.currency ?? 'USD';
 
   const [classes, setClasses] = useState<PublicClass[]>([]);
@@ -126,14 +126,7 @@ export default function CollectionReportsPage() {
   return (
     <div className="space-y-6">
       {/* Paper header — only visible on the printout. */}
-      <div className="print-only">
-        <h1 className="text-xl font-bold">{schoolName}</h1>
-        <p className="text-sm font-semibold">Fee collection report</p>
-        <p className="text-sm">
-          {from} to {to} · Printed {new Date().toLocaleDateString()}
-        </p>
-        <hr className="my-3 border-black" />
-      </div>
+      <PrintHeader title="Fee collection report" subtitle={`${from} to ${to}`} />
 
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div>

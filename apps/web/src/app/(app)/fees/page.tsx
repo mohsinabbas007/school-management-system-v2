@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/ui/page-header';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { invoiceStatusClasses } from '@/lib/fees';
@@ -142,30 +143,28 @@ export default function InvoicesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-semibold tracking-tight">Fees — Invoices</h2>
-          <p className="text-muted-foreground">
-            Monthly invoices, payments and outstanding balances.
-          </p>
-        </div>
-        {canManage && (
-          <div className="flex flex-wrap gap-2">
-            <Link href="/fees/structures">
-              <Button variant="outline">Fee structures</Button>
-            </Link>
-            <Link href="/fees/discounts">
-              <Button variant="outline">Discounts</Button>
-            </Link>
-            <Link href="/fees/late-fines">
-              <Button variant="outline">Late fines</Button>
-            </Link>
-            <Link href="/fees/reports">
-              <Button variant="outline">Reports</Button>
-            </Link>
-          </div>
-        )}
-      </div>
+      <PageHeader
+        title="Fees — Invoices"
+        description="Monthly invoices, payments and outstanding balances."
+        actions={
+          canManage ? (
+            <>
+              <Link href="/fees/structures">
+                <Button variant="outline">Fee structures</Button>
+              </Link>
+              <Link href="/fees/discounts">
+                <Button variant="outline">Discounts</Button>
+              </Link>
+              <Link href="/fees/late-fines">
+                <Button variant="outline">Late fines</Button>
+              </Link>
+              <Link href="/fees/reports">
+                <Button variant="outline">Reports</Button>
+              </Link>
+            </>
+          ) : undefined
+        }
+      />
 
       {notice && (
         <Alert variant={notice.kind === 'error' ? 'destructive' : 'default'}>

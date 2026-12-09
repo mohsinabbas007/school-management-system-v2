@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { Download, Loader2, Plus, Trash2 } from 'lucide-react';
+import { Download, Loader2, Plus, Trash2, Upload } from 'lucide-react';
 import {
   LEAVE_STATUS_LABELS,
   PAYSLIP_STATUS_LABELS,
@@ -17,9 +17,13 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PrintButton } from '@/components/ui/print-button';
+import { PrintHeader } from '@/components/ui/print-header';
+import { ProfilePhoto } from '@/components/ui/profile-photo';
+import { useToast } from '@/components/ui/toast';
 import { ApiClient, api, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { useSettings } from '@/lib/settings-context';
@@ -48,6 +52,12 @@ export default function TeacherDetailPage() {
   const [teacher, setTeacher] = useState<PublicTeacherDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<Notice>(null);
+  const { confirm, dialog } = useConfirm();
+  const { success } = useToast();
+  const [photoNonce, setPhotoNonce] = useState(0);
+  const [photoUploading, setPhotoUploading] = useState(false);
+
+  const loadPhoto = useCallback(() => api.downloadTeacherPhoto(id), [id, photoNonce]);
 
   const [classes, setClasses] = useState<PublicClass[]>([]);
   const [subjects, setSubjects] = useState<PublicSubject[]>([]);
@@ -93,6 +103,52 @@ export default function TeacherDetailPage() {
     api.listClasses().then(setClasses).catch(() => undefined);
     api.listSubjects().then(setSubjects).catch(() => undefined);
   }, []);
+
+  async function handlePhotoUpload(file: File | undefined) {
+    if (!file || !teacher) return;
+    if (file.type !== 'image/jpeg' && file.type !== 'image/png') {
+      setNotice({ kind: 'error', message: 'Photo must be a JPG or PNG image.' });
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setNotice({ kind: 'error', message: 'Photo is too large (max 2 MB).' });
+      return;
+    }
+    setPhotoUploading(true);
+    setNotice(null);
+    try {
+      const updated = await api.uploadTeacherPhoto(teacher.id, file);
+      setTeacher({ ...teacher, hasPhoto: updated.hasPhoto });
+      setPhotoNonce((n) => n + 1);
+      setNotice({ kind: 'success', message: 'Photo uploaded.' });
+    } catch (err) {
+      setNotice({ kind: 'error', message: err instanceof ApiClientError ? err.message : 'Could not upload the photo.' });
+    } finally {
+      setPhotoUploading(false);
+    }
+  }
+
+  async function handlePhotoRemove() {
+    if (!teacher) return;
+    if (
+      !(await confirm({
+        title: 'Remove photo?',
+        description: `The profile photo of ${teacher.firstName} ${teacher.lastName} will be removed.`,
+        confirmLabel: 'Remove photo',
+        variant: 'destructive',
+      }))
+    ) {
+      return;
+    }
+    setNotice(null);
+    try {
+      const updated = await api.deleteTeacherPhoto(teacher.id);
+      setTeacher({ ...teacher, hasPhoto: updated.hasPhoto });
+      success('Photo removed.');
+    } catch (err) {
+      setNotice({ kind: 'error', message: err instanceof ApiClientError ? err.message : 'Could not remove the photo.' });
+    }
+  }
 
   async function handleAssign(kind: 'subject' | 'classTeacher') {
     if (!teacher) return;
@@ -268,13 +324,9 @@ export default function TeacherDetailPage() {
         </Alert>
       )}
 
-      <div className="print-only">
-        <p className="text-lg font-semibold">{settings?.schoolName ?? '[School Name]'}</p>
-        <p className="text-sm text-muted-foreground">
-          Teacher Profile — {teacher.firstName} {teacher.lastName} ({teacher.employeeNo}) · Printed{' '}
-          {new Date().toLocaleDateString('en-GB')}
-        </p>
-      </div>
+      <PrintHeader
+        title={`Teacher Profile — ${teacher.firstName} ${teacher.lastName} (${teacher.employeeNo})`}
+      />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
@@ -282,6 +334,47 @@ export default function TeacherDetailPage() {
             <CardTitle>Profile</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-sm">
+            <div className="flex items-start gap-4">
+              <ProfilePhoto
+                loadPhoto={loadPhoto}
+                hasPhoto={teacher.hasPhoto}
+                initials={`${teacher.firstName.charAt(0)}${teacher.lastName.charAt(0)}`}
+                alt={`Photo of ${teacher.firstName} ${teacher.lastName}`}
+                size="md"
+              />
+              {canManage && (
+                <div className="no-print flex flex-col items-start gap-1">
+                  <Label htmlFor="teacher-photo" className="sr-only">
+                    Upload photo
+                  </Label>
+                  <Input
+                    id="teacher-photo"
+                    type="file"
+                    accept="image/jpeg,image/png"
+                    className="hidden"
+                    onChange={(e) => {
+                      void handlePhotoUpload(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={photoUploading}
+                    onClick={() => document.getElementById('teacher-photo')?.click()}
+                  >
+                    <Upload className="size-4" />
+                    {photoUploading ? 'Uploading…' : teacher.hasPhoto ? 'Change photo' : 'Upload photo'}
+                  </Button>
+                  {teacher.hasPhoto && (
+                    <Button variant="ghost" size="sm" onClick={() => void handlePhotoRemove()}>
+                      <Trash2 className="size-4" /> Remove photo
+                    </Button>
+                  )}
+                  <p className="text-xs text-muted-foreground">JPG or PNG, max 2 MB.</p>
+                </div>
+              )}
+            </div>
             <p>
               <span className="text-muted-foreground">Email: </span>
               {teacher.email}
@@ -679,6 +772,8 @@ export default function TeacherDetailPage() {
           </CardContent>
         </Card>
       </div>
+
+      {dialog}
     </div>
   );
 }

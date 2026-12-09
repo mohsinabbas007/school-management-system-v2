@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/ui/page-header';
 import { api, ApiClient, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
@@ -117,43 +118,39 @@ export default function StudentsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-semibold tracking-tight">Students</h2>
-          <p className="text-muted-foreground">
-            {total} student{total === 1 ? '' : 's'}
-            {user?.role === 'TEACHER' ? ' in your classes' : ''}
-            {user?.role === 'PARENT' ? ' (your children)' : ''} · search, filter, sort and export.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {canExport && (
-            <>
-              <Button variant="outline" disabled={exporting} onClick={() => void handleExport('xlsx')}>
-                {exporting ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
-                Export Excel
-              </Button>
-              <Button variant="outline" disabled={exporting} onClick={() => void handleExport('csv')}>
-                <Download className="size-4" /> Export CSV
-              </Button>
-            </>
-          )}
-          {canManage && (
-            <>
-              <Link href="/students/import">
-                <Button variant="outline">
-                  <Upload className="size-4" /> Import
+      <PageHeader
+        title="Students"
+        description={`${total} student${total === 1 ? '' : 's'}${user?.role === 'TEACHER' ? ' in your classes' : ''}${user?.role === 'PARENT' ? ' (your children)' : ''} · search, filter, sort and export.`}
+        actions={
+          <>
+            {canExport && (
+              <>
+                <Button variant="outline" disabled={exporting} onClick={() => void handleExport('xlsx')}>
+                  {exporting ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
+                  Export Excel
                 </Button>
-              </Link>
-              <Link href="/students/new">
-                <Button>
-                  <Plus className="size-4" /> Admit student
+                <Button variant="outline" disabled={exporting} onClick={() => void handleExport('csv')}>
+                  <Download className="size-4" /> Export CSV
                 </Button>
-              </Link>
-            </>
-          )}
-        </div>
-      </div>
+              </>
+            )}
+            {canManage && (
+              <>
+                <Link href="/students/import">
+                  <Button variant="outline">
+                    <Upload className="size-4" /> Import
+                  </Button>
+                </Link>
+                <Link href="/students/new">
+                  <Button>
+                    <Plus className="size-4" /> Admit student
+                  </Button>
+                </Link>
+              </>
+            )}
+          </>
+        }
+      />
 
       {notice && (
         <Alert variant={notice.kind === 'error' ? 'destructive' : 'success'}>

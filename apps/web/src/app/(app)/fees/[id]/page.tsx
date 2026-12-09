@@ -24,10 +24,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PrintButton } from '@/components/ui/print-button';
+import { PrintHeader } from '@/components/ui/print-header';
 import { api, ApiClient, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { invoiceStatusClasses } from '@/lib/fees';
-import { useSchoolName, useSettings } from '@/lib/settings-context';
+import { useSettings } from '@/lib/settings-context';
 import { cn } from '@/lib/utils';
 
 type Notice = { kind: 'success' | 'error'; message: string } | null;
@@ -37,7 +38,6 @@ export default function InvoiceDetailPage() {
   const id = params.id;
   const { user } = useAuth();
   const { settings } = useSettings();
-  const schoolName = useSchoolName();
   const currency = settings?.currency ?? 'USD';
   const canManage =
     user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN' || user?.role === 'ACCOUNTANT';
@@ -205,16 +205,10 @@ export default function InvoiceDetailPage() {
   return (
     <div className="space-y-6">
       {/* Paper header — only visible on the printout. */}
-      <div className="print-only">
-        <h1 className="text-xl font-bold">{schoolName}</h1>
-        <p className="text-sm font-semibold">Fee invoice {invoice.invoiceNo}</p>
-        <p className="text-sm">
-          {invoice.student.firstName} {invoice.student.lastName} ({invoice.student.admissionNo}) ·{' '}
-          {invoice.className} {invoice.sectionName} · {invoice.periodLabel} · Printed{' '}
-          {new Date().toLocaleDateString()}
-        </p>
-        <hr className="my-3 border-black" />
-      </div>
+      <PrintHeader
+        title={`Fee invoice ${invoice.invoiceNo}`}
+        subtitle={`${invoice.student.firstName} ${invoice.student.lastName} (${invoice.student.admissionNo}) · ${invoice.className} ${invoice.sectionName} · ${invoice.periodLabel}`}
+      />
 
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div>

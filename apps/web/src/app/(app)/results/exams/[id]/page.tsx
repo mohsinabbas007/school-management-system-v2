@@ -14,6 +14,7 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { api, ApiClientError } from '@/lib/api-client';
@@ -44,6 +45,7 @@ export default function ExamDetailPage() {
   const [busy, setBusy] = useState(false);
   const [unlockReason, setUnlockReason] = useState('');
   const [notice, setNotice] = useState<Notice>(null);
+  const { confirm, dialog } = useConfirm();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -119,7 +121,16 @@ export default function ExamDetailPage() {
   }
 
   async function handleDelete() {
-    if (!window.confirm('Delete this draft exam? It has no marks yet, so nothing academic is lost.')) return;
+    if (
+      !(await confirm({
+        title: 'Delete this draft exam?',
+        description: 'It has no marks yet, so nothing academic is lost. This cannot be undone.',
+        confirmLabel: 'Delete',
+        variant: 'destructive',
+      }))
+    ) {
+      return;
+    }
     try {
       await api.deleteExam(examId);
       router.push('/results');
@@ -166,6 +177,7 @@ export default function ExamDetailPage() {
           <AlertDescription>{notice.message}</AlertDescription>
         </Alert>
       )}
+      {dialog}
 
       {canManage && (
         <Card>

@@ -5,6 +5,7 @@ import { SettingsModule } from '../settings/settings.module';
 import { StudentsModule } from '../students/students.module';
 import { InventoryController } from './inventory.controller';
 import { InventoryService } from './inventory.service';
+import { SaleInvoicePdfService } from './sale-invoice-pdf.service';
 
 /**
  * Module 8 — Inventory (books & uniforms): items and variants, purchases
@@ -19,7 +20,7 @@ import { InventoryService } from './inventory.service';
 @Module({
   imports: [AuditModule, SettingsModule, StudentsModule, forwardRef(() => FeesModule)],
   controllers: [InventoryController],
-  providers: [InventoryService],
+  providers: [InventoryService, SaleInvoicePdfService],
   exports: [InventoryService],
 })
 export class InventoryModule {}

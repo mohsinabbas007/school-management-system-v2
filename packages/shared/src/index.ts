@@ -289,6 +289,8 @@ export interface PublicStudent {
   address: string | null;
   admissionDate: string;
   status: StudentStatus;
+  /** True when a profile photo has been uploaded (Student.photoFileId). */
+  hasPhoto: boolean;
   currentEnrollment: {
     id: string;
     academicYearId: string;
@@ -391,8 +393,7 @@ export interface ApiError {
 
 // ── Attendance (Module 3) ──────────────────────────────────────────────────
 
-export const ATTENDANCE_STATUSES = ['PRESENT', 'ABSENT', 'LATE', 'LEAVE'] as const;
-export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
+export const ATTENDANCE_STATUSES = ['PRESENT', 'ABSENT', 'LATE', 'LEAVE'] as const;export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
 
 export const ATTENDANCE_STATUS_LABELS: Record<AttendanceStatus, string> = {
   PRESENT: 'Present',
@@ -401,9 +402,17 @@ export const ATTENDANCE_STATUS_LABELS: Record<AttendanceStatus, string> = {
   LEAVE: 'Leave',
 };
 
+/** Holiday kinds (Phase 2 Step 4). */
+export const HOLIDAY_TYPES = ['PUBLIC', 'SCHOOL', 'EXAM_BREAK'] as const;
+
+export const HOLIDAY_TYPE_LABELS: Record<HolidayType, string> = {
+  PUBLIC: 'Public holiday',
+  SCHOOL: 'School holiday',
+  EXAM_BREAK: 'Exam break',
+};
+
 /** Short codes used in the monthly report grid and export. */
-export const ATTENDANCE_STATUS_CODES: Record<AttendanceStatus, string> = {
-  PRESENT: 'P',
+export const ATTENDANCE_STATUS_CODES: Record<AttendanceStatus, string> = {  PRESENT: 'P',
   ABSENT: 'A',
   LATE: 'L',
   LEAVE: 'Lv',
@@ -527,6 +536,8 @@ export interface ClassAttendance {
   academicYearId: string;
   isWorkingDay: boolean;
   workingDayNote: string | null;
+  /** Holiday covering this date, if any — attendance cannot be marked on it. */
+  holiday: PublicHoliday | null;
   roster: ClassRosterRow[];
 }
 
@@ -609,6 +620,21 @@ export interface PublicSchoolDay {
   note: string | null;
 }
 
+/** A holiday (Phase 2 Step 4): a named date range in an academic year. */
+export type HolidayType = 'PUBLIC' | 'SCHOOL' | 'EXAM_BREAK';
+
+export interface PublicHoliday {
+  id: string;
+  academicYearId: string;
+  academicYearName: string;
+  name: string;
+  type: HolidayType;
+  startDate: string;
+  endDate: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /** Result of a bulk mark / mark-all-present call. */
 export interface MarkAttendanceResult {
   date: string;
@@ -679,10 +705,35 @@ export const FEE_MANAGERS: Role[] = ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT'];
 /**
  * Format an integer-minor amount in the configured currency.
  * Minor units are hundredths of the currency (true for USD, EUR, GBP, SAR,
- * …). Zero-decimal currencies (e.g. JPY) are not yet supported.
+ * PKR, …). Zero-decimal currencies (e.g. JPY) are not yet supported.
+ *
+ * The locale follows the currency so the symbol and grouping match what
+ * the school actually uses: PKR amounts read "Rs 12,500.00" (en-PK),
+ * USD amounts read "$125.00" (en-US). Unknown currencies fall back to
+ * en-US — the currency code itself still comes from Settings, never from
+ * a hard-coded symbol.
  */
+const LOCALE_BY_CURRENCY: Readonly<Record<string, string>> = {
+  PKR: 'en-PK',
+  USD: 'en-US',
+  GBP: 'en-GB',
+  EUR: 'de-DE',
+  SAR: 'en-SA',
+  AED: 'en-AE',
+  INR: 'en-IN',
+};
+
 export function formatMoney(minor: number, currency: string): string {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(minor / 100);
+  const locale = LOCALE_BY_CURRENCY[currency.toUpperCase()] ?? 'en-US';
+  // Always two fraction digits: Node's ICU data renders PKR with zero
+  // fraction digits by default ("Rs 126" for Rs 125.50), which would
+  // silently round every displayed amount. Minor units are hundredths.
+  return new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(minor / 100);
 }
 
 /** Billing period label "YYYY-MM" for a date. */
@@ -1641,6 +1692,8 @@ export interface PublicTeacher {
   designation: string;
   dateOfJoining: string;
   status: TeacherStatus;
+  /** True when a profile photo has been uploaded (StaffProfile.photoFileId). */
+  hasPhoto: boolean;
   classNames: string[];
   subjectNames: string[];
 }
@@ -2428,6 +2481,8 @@ export interface PublicInventoryCharge {
 export interface PublicInventorySale {
   id: string;
   saleNo: string;
+  /** Derived from the sale number: SAL-2026-0001 → INV-SAL-2026-0001. */
+  invoiceNo: string;
   studentId: string;
   studentName: string;
   admissionNo: string;

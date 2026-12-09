@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/ui/page-header';
 import type { PublicClass, PublicSubject, PublicUser } from '@sms/shared';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
@@ -73,13 +74,10 @@ export default function ClassesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-semibold tracking-tight">Classes</h2>
-        <p className="text-muted-foreground">
-          Classes belong to the current academic year. Sections, class teachers and subject assignments
-          are managed here.
-        </p>
-      </div>
+      <PageHeader
+        title="Classes"
+        description="Classes belong to the current academic year. Sections, class teachers and subject assignments are managed here."
+      />
 
       {notice && (
         <Alert variant={notice.kind === 'error' ? 'destructive' : 'success'}>
@@ -210,7 +208,7 @@ function CreateClassForm({ onDone, onError }: { onDone: (m: string) => void; onE
         <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
           <div className="space-y-2">
             <Label htmlFor="class-name">Name</Label>
-            <Input id="class-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Grade 1" required />
+            <Input id="class-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Class-1" required />
           </div>
           <div className="space-y-2">
             <Label htmlFor="class-level">Level (order)</Label>

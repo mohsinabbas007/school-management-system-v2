@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { PrintButton } from '@/components/ui/print-button';
+import { PrintHeader } from '@/components/ui/print-header';
 import { ApiClient, api, ApiClientError, type StudentDetail } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 
@@ -129,6 +130,10 @@ function StudentReportCardContent() {
 
   return (
     <div className="space-y-6">
+      <PrintHeader
+        title="Report Card"
+        subtitle={`${student.firstName} ${student.lastName} · ${student.admissionNo}`}
+      />
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link href="/results" className="text-sm text-primary hover:underline">

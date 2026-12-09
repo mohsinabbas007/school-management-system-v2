@@ -214,6 +214,22 @@ export class InventoryController {
     return this.inventory.getSale(user, id);
   }
 
+  @Get('sales/:id/invoice')
+  @Roles(...ALL_ROLES)
+  @ApiOperation({ summary: 'Download a sale’s invoice as a real PDF (generated on demand when missing)' })
+  async downloadSaleInvoice(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ) {
+    const result = await this.inventory.downloadSaleInvoice(user, id);
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${result.filename}"`,
+    });
+    res.send(result.buffer);
+  }
+
   @Post('sales/:id/void')
   @Roles(...MANAGERS)
   @ApiOperation({ summary: 'Void a sale — stock returns via a RETURN movement, invoice charge reverses' })

@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { resolveUploadsDir } from '../../common/uploads-dir';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs/promises';
@@ -176,7 +177,7 @@ export class ImportService {
     private readonly students: StudentsService,
     config: ConfigService,
   ) {
-    this.uploadsDir = config.get<string>('UPLOADS_DIR', 'uploads');
+    this.uploadsDir = resolveUploadsDir(config.get<string>('UPLOADS_DIR', 'uploads'));
   }
 
   // ── File parsing ────────────────────────────────────────────────────────
@@ -526,15 +527,15 @@ export class ImportService {
         'FEMALE',
         '',
         'ayesha.khan@example.com',
-        '+966 50 000 0000',
-        'Grade 1',
+        '+92 300 000 0000',
+        'Class-1',
         'A',
         '',
         'Ahmed Khan',
         'FATHER',
-        '+966 50 000 0001',
+        '+92 300 000 0001',
         'ahmed.khan@example.com',
-        'Riyadh',
+        'Lahore',
         '2026-08-15',
         'O+',
       ],

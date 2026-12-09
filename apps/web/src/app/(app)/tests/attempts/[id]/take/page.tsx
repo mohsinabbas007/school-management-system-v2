@@ -7,6 +7,7 @@ import type { PublicAttemptTake } from '@sms/shared';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { formatCountdown } from '@/lib/online-tests';
 import { AlertTriangle } from 'lucide-react';
 
@@ -23,6 +24,7 @@ export default function TakeTestPage() {
   const [remaining, setRemaining] = useState(0);
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved');
   const [submitting, setSubmitting] = useState(false);
+  const { confirm, dialog } = useConfirm();
   const submitGuard = useRef(false);
   const saveTimers = useRef<Record<string, number>>({});
 
@@ -172,6 +174,7 @@ export default function TakeTestPage() {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
+      {dialog}
 
       {saveState === 'error' && (
         <Alert variant="destructive">
@@ -258,10 +261,20 @@ export default function TakeTestPage() {
           <Button
             disabled={submitting}
             onClick={() => {
-              const unanswered = take.questions.length - answeredCount;
-              if (window.confirm(unanswered > 0 ? `You have ${unanswered} unanswered question${unanswered === 1 ? '' : 's'}. Submit anyway?` : 'Submit your test? You cannot change answers after this.')) {
-                void submit();
-              }
+              void (async () => {
+                const unanswered = take.questions.length - answeredCount;
+                const confirmed = await confirm({
+                  title: 'Submit your test?',
+                  description:
+                    unanswered > 0
+                      ? `You have ${unanswered} unanswered question${unanswered === 1 ? '' : 's'}. Submit anyway?`
+                      : 'You cannot change answers after this.',
+                  confirmLabel: 'Submit test',
+                });
+                if (confirmed) {
+                  void submit();
+                }
+              })();
             }}
           >
             {submitting ? 'Submitting…' : 'Submit test'}

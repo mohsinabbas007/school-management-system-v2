@@ -17,6 +17,7 @@ import { InventoryModule } from './modules/inventory/inventory.module';
 import { SyllabusModule } from './modules/syllabus/syllabus.module';
 import { OnlineTestsModule } from './modules/online-tests/online-tests.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
+import { HolidaysModule } from './modules/holidays/holidays.module';
 import { UsersModule } from './modules/users/users.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { configuration, validateEnv } from './config/configuration';
@@ -60,6 +61,7 @@ import { configuration, validateEnv } from './config/configuration';
     SyllabusModule,
     OnlineTestsModule,
     DashboardModule,
+    HolidaysModule,
     HealthModule,
   ],
   providers: [

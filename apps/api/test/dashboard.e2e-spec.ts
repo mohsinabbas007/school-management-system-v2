@@ -115,6 +115,25 @@ function todayInRiyadh(): string {
   }).format(new Date());
 }
 
+/**
+ * Weekdays (Mon–Fri) from the 1st of the current month through today.
+ * The myOverview attendance counts working days month-to-date, so the
+ * expectation must follow the calendar instead of hard-coding a count
+ * that is only right on the day the test was written.
+ */
+function workingDaysMonthToDate(today: string): number {
+  const parts = today.split('-').map(Number);
+  const year = parts[0]!;
+  const month = parts[1]!;
+  const day = parts[2]!;
+  let count = 0;
+  for (let d = 1; d <= day; d++) {
+    const weekday = new Date(Date.UTC(year, month - 1, d)).getUTCDay();
+    if (weekday !== 0 && weekday !== 6) count++;
+  }
+  return count;
+}
+
 function addDays(dateStr: string, days: number): string {
   const d = new Date(`${dateStr}T00:00:00.000Z`);
   d.setUTCDate(d.getUTCDate() + days);
@@ -722,10 +741,11 @@ describe('Dashboard (e2e)', () => {
       feesDueMinor: 9000,
       latestResult: { examName: 'Mid-Term Examination', percent: 91.83, grade: 'A+' },
     });
+    const monthWorkingDays = workingDaysMonthToDate(today);
     expect(body.myOverview.attendance).toMatchObject({
       present: 2,
-      workingDays: 6,
-      percentage: 33.3,
+      workingDays: monthWorkingDays,
+      percentage: Math.round((2 / monthWorkingDays) * 1000) / 10,
     });
     expect(body.myOverview.upcomingTests).toHaveLength(1);
     expect(body.myOverview.upcomingTests[0]).toMatchObject({

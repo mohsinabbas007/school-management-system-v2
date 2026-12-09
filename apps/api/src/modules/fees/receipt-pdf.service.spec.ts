@@ -43,7 +43,7 @@ describe('ReceiptPdfService', () => {
       issuedAt: new Date('2026-12-02T10:00:00.000Z'),
       studentName: 'Ayesha Khan',
       admissionNo: 'ADM-2026-0001',
-      className: 'Grade 1 — A',
+      className: 'Class-1 — A',
       invoiceNo: 'INV-2026-0001',
       periodLabel: '2026-12',
       items: [

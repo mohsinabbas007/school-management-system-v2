@@ -14,8 +14,10 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useToast } from '@/components/ui/toast';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useSettings } from '@/lib/settings-context';
 
@@ -35,6 +37,8 @@ export default function DiscountsPage() {
   const [discounts, setDiscounts] = useState<PublicDiscount[]>([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<Notice>(null);
+  const { confirm, dialog } = useConfirm();
+  const toast = useToast();
 
   const [showForm, setShowForm] = useState(false);
   const [studentSearch, setStudentSearch] = useState('');
@@ -138,10 +142,19 @@ export default function DiscountsPage() {
   }
 
   async function handleDelete(discount: PublicDiscount) {
-    if (!window.confirm(`Delete the ${discount.reason} discount for ${discount.studentName}?`)) return;
+    if (
+      !(await confirm({
+        title: `Delete the ${discount.reason} discount for ${discount.studentName}?`,
+        description: 'Already-issued invoices keep their lines. This cannot be undone.',
+        confirmLabel: 'Delete',
+        variant: 'destructive',
+      }))
+    ) {
+      return;
+    }
     try {
       await api.deleteDiscount(discount.id);
-      setNotice({ kind: 'success', message: 'Discount deleted. Already-issued invoices keep their lines.' });
+      toast.success('Discount deleted. Already-issued invoices keep their lines.');
       await loadDiscounts();
     } catch (err) {
       setNotice({
@@ -178,6 +191,7 @@ export default function DiscountsPage() {
           <AlertDescription>{notice.message}</AlertDescription>
         </Alert>
       )}
+      {dialog}
 
       {showForm && (
         <Card>

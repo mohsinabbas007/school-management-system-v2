@@ -5,13 +5,19 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { Algorithm, hash } from '@node-rs/argon2';
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
+import { ConfigService } from '@nestjs/config';
+import { resolveUploadsDir } from '../../common/uploads-dir';
+import { validateImageFile } from '../../common/image-file';
 import type { AcademicYear, Class, Prisma, Role, Section, Student } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { RefreshTokenService } from '../auth/refresh-token.service';
 import type { AuthenticatedUser } from '../auth/auth.types';
+import type { DownloadableFile } from './documents.service';
 import type {
   CreateEnrollmentDto,
   CreateGuardianDto,
@@ -139,6 +145,7 @@ function toPublicStudent(row: StudentWithEnrollment): PublicStudent {
     address: row.address,
     admissionDate: row.admissionDate.toISOString().slice(0, 10),
     status: row.status,
+    hasPhoto: row.photoFileId !== null,
     currentEnrollment: current ? toPublicEnrollment(current) : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -195,11 +202,16 @@ const STUDENT_WRITERS: Role[] = ['SUPER_ADMIN', 'ADMIN'];
  */
 @Injectable()
 export class StudentsService {
+  private readonly uploadsDir: string;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly refreshTokens: RefreshTokenService,
-  ) {}
+    config: ConfigService,
+  ) {
+    this.uploadsDir = resolveUploadsDir(config.get<string>('UPLOADS_DIR', 'uploads'));
+  }
 
   // ── Scoping helpers ─────────────────────────────────────────────────────
 
@@ -551,6 +563,105 @@ export class StudentsService {
       after: { firstName: updated.firstName, lastName: updated.lastName, status: updated.status },
     });
     return toPublicStudent(updated);
+  }
+
+  // ── Profile photo (Phase 2 Step 5) ──────────────────────────────────────
+  //
+  // The photo is a FileObject under uploads/photos/students/, linked from
+  // Student.photoFileId. Replacing a photo unlinks the old FileObject (the
+  // file itself is kept on record, like the school-logo and expense-receipt
+  // removals). Reading follows the same scoping as the profile itself.
+
+  async uploadPhoto(
+    actor: AuthenticatedUser,
+    id: string,
+    file: Express.Multer.File,
+  ): Promise<PublicStudent> {
+    this.assertCanWrite(actor);
+    validateImageFile(file, 'Photo');
+    const student = await this.requireStudent(id);
+    const safeName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const storageKey = `photos/students/${randomUUID()}-${safeName}`;
+    const filePath = path.join(this.uploadsDir, storageKey);
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    await fs.writeFile(filePath, file.buffer);
+    try {
+      const fileObject = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.fileObject.create({
+          data: {
+            storageKey,
+            originalName: file.originalname,
+            mimeType: file.mimetype,
+            sizeBytes: file.size,
+            uploadedById: actor.id,
+          },
+        });
+        await tx.student.update({ where: { id }, data: { photoFileId: created.id } });
+        return created;
+      });
+      await this.audit.write({
+        actorId: actor.id,
+        action: 'STUDENT_PHOTO_UPLOADED',
+        entityType: 'Student',
+        entityId: id,
+        before: { hasPhoto: student.photoFileId !== null },
+        after: { hasPhoto: true, fileName: fileObject.originalName, sizeBytes: fileObject.sizeBytes },
+      });
+      return toPublicStudent(await this.loadForList(id));
+    } catch (err) {
+      await fs.unlink(filePath).catch(() => undefined);
+      throw err;
+    }
+  }
+
+  async getPhoto(actor: AuthenticatedUser, id: string): Promise<DownloadableFile> {
+    await this.assertCanReadStudent(actor, id);
+    const student = await this.prisma.student.findFirst({
+      where: { id, deletedAt: null },
+      include: { photoFile: true },
+    });
+    if (!student?.photoFile) throw new NotFoundException('This student has no photo');
+    const filePath = path.join(this.uploadsDir, student.photoFile.storageKey);
+    await fs.access(filePath).catch(() => {
+      throw new NotFoundException('The stored photo file is missing');
+    });
+    return {
+      filePath,
+      fileName: student.photoFile.originalName,
+      mimeType: student.photoFile.mimeType,
+      sizeBytes: student.photoFile.sizeBytes,
+    };
+  }
+
+  async deletePhoto(actor: AuthenticatedUser, id: string): Promise<PublicStudent> {
+    this.assertCanWrite(actor);
+    const student = await this.requireStudent(id);
+    if (!student.photoFileId) throw new NotFoundException('This student has no photo');
+    await this.prisma.student.update({ where: { id }, data: { photoFileId: null } });
+    await this.audit.write({
+      actorId: actor.id,
+      action: 'STUDENT_PHOTO_REMOVED',
+      entityType: 'Student',
+      entityId: id,
+      before: { hasPhoto: true },
+      after: { hasPhoto: false },
+    });
+    return toPublicStudent(await this.loadForList(id));
+  }
+
+  /** Minimal row for re-rendering the public shape after a photo change. */
+  private async loadForList(id: string) {
+    const year = await this.currentAcademicYear();
+    return this.prisma.student.findUniqueOrThrow({
+      where: { id },
+      include: {
+        enrollments: {
+          where: { academicYearId: year.id },
+          include: { class: true, section: true, academicYear: true },
+          take: 1,
+        },
+      },
+    });
   }
 
   async deactivate(actor: AuthenticatedUser, id: string): Promise<PublicStudent> {

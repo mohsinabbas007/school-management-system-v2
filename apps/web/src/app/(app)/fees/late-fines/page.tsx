@@ -13,8 +13,10 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useToast } from '@/components/ui/toast';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useSettings } from '@/lib/settings-context';
 import { cn } from '@/lib/utils';
@@ -28,6 +30,8 @@ export default function LateFineRulesPage() {
   const [rules, setRules] = useState<PublicLateFineRule[]>([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<Notice>(null);
+  const { confirm, dialog } = useConfirm();
+  const toast = useToast();
 
   const [showForm, setShowForm] = useState(false);
   const [formType, setFormType] = useState<LateFineType>('PER_DAY');
@@ -127,10 +131,19 @@ export default function LateFineRulesPage() {
       setNotice({ kind: 'error', message: 'Deactivate the rule before deleting it.' });
       return;
     }
-    if (!window.confirm('Delete this late-fine rule?')) return;
+    if (
+      !(await confirm({
+        title: 'Delete this late-fine rule?',
+        description: 'This cannot be undone.',
+        confirmLabel: 'Delete',
+        variant: 'destructive',
+      }))
+    ) {
+      return;
+    }
     try {
       await api.deleteLateFineRule(rule.id);
-      setNotice({ kind: 'success', message: 'Late-fine rule deleted.' });
+      toast.success('Late-fine rule deleted.');
       await loadRules();
     } catch (err) {
       setNotice({
@@ -168,6 +181,7 @@ export default function LateFineRulesPage() {
           <AlertDescription>{notice.message}</AlertDescription>
         </Alert>
       )}
+      {dialog}
 
       {showForm && (
         <Card>

@@ -7,12 +7,12 @@
  *  - Current academic year 2026-27 with three terms
  *  - Single SchoolSettings row (school name stays "[School Name]"
  *    until configured in Settings — branding is configuration, not code)
- *  - Module 2: subjects, classes Grade 1–6 with sections A/B,
+ *  - Module 2: subjects, classes Class-1–6 with sections A/B,
  *    class-subject assignments, one teacher, 12 sample students with
  *    guardians (one with a parent login), and two document metadata rows
  *    (no file attached — see docs/module-2-students.md)
  *  - Module 3: school calendar (Mon–Fri working days for 2026-27) and
- *    sample attendance for December to date for Grade 1-A and Grade 2-A
+ *    sample attendance for December to date for Class-1-A and Class-2-A
  *    (mixed statuses, realistic percentages — see docs/module-3-attendance.md)
  *  - Module 6: teacher profiles for the seeded teacher user plus two more
  *    teachers, class/subject assignments, salary structures, one advance,
@@ -26,11 +26,11 @@
  *    from vendors, sales to students (one charged to an invoice, one
  *    paid directly) and one low-stock variant — see
  *    docs/module-8-inventory.md
- *  - Module 9: syllabi for Term 2 (Grade 1 English, Grade 1 Maths, Grade 2
+ *  - Module 9: syllabi for Term 2 (Class-1 English, Class-1 Maths, Class-2
  *    Science) with ordered topics, some marked complete, and one real
  *    attachment PDF — see docs/module-9-syllabus.md
  *  - Module 10: the first student logins (Ayesha Khan, Omar Ali), a
- *    question bank of 10 questions (Grade 1 English + Maths), one published
+ *    question bank of 10 questions (Class-1 English + Maths), one published
  *    English quiz with two submitted sample attempts, so the reports are
  *    demonstrable — see docs/module-10-online-tests.md
  *
@@ -49,10 +49,23 @@ const prisma = new PrismaClient();
 
 const ADMIN_EMAIL = process.env.SEED_ADMIN_EMAIL ?? 'admin@school.local';
 const ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD ?? 'Admin@123456';
-const SCHOOL_NAME = process.env.SEED_SCHOOL_NAME ?? '[School Name]';
-const CURRENCY = process.env.SEED_CURRENCY ?? 'USD';
-const TIMEZONE = process.env.SEED_TIMEZONE ?? 'Asia/Riyadh';
+const SCHOOL_NAME = process.env.SEED_SCHOOL_NAME ?? 'Qaid E Azam Model School';
+const CURRENCY = process.env.SEED_CURRENCY ?? 'PKR';
+const TIMEZONE = process.env.SEED_TIMEZONE ?? 'Asia/Karachi';
 const DATE_FORMAT = process.env.SEED_DATE_FORMAT ?? 'DD/MM/YYYY';
+
+/**
+ * Resolve UPLOADS_DIR for the seed (Phase 2). Same rule as the API's
+ * `resolveUploadsDir`: a relative UPLOADS_DIR is relative to the API
+ * package directory (`apps/api`), never to the seed's working
+ * directory — otherwise seed-written files (school logo, seed PDFs)
+ * land somewhere the API never looks. The seed lives in `<repo>/prisma`.
+ */
+function resolveSeedUploadsDir(): string {
+  const dir = process.env.UPLOADS_DIR ?? 'uploads';
+  if (path.isAbsolute(dir)) return dir;
+  return path.resolve(__dirname, '..', 'apps', 'api', dir);
+}
 
 async function main(): Promise<void> {
   // ── Grading scale (architecture §18 defaults) ──────────────────────────
@@ -109,14 +122,19 @@ async function main(): Promise<void> {
   }
 
   // ── School settings (single row) ────────────────────────────────────────
+  // Phase 2: the seed only migrates values that are still Phase 1
+  // placeholders. An admin's own edits (school name, currency, logo, …)
+  // must survive the next seed run — Render runs the seed on every API
+  // start, so blindly overwriting here would undo Settings changes.
+  const PLACEHOLDER_NAME = '[School Name]';
   const existing = await prisma.schoolSettings.findFirst();
   if (existing) {
     await prisma.schoolSettings.update({
       where: { id: existing.id },
       data: {
-        schoolName: SCHOOL_NAME,
-        currency: CURRENCY,
-        timezone: TIMEZONE,
+        schoolName: existing.schoolName === PLACEHOLDER_NAME ? SCHOOL_NAME : existing.schoolName,
+        currency: existing.currency === 'USD' ? CURRENCY : existing.currency,
+        timezone: existing.timezone === 'Asia/Riyadh' ? TIMEZONE : existing.timezone,
         dateFormat: DATE_FORMAT,
         academicYearId: year.id,
         gradingScaleId: scale.id,
@@ -157,6 +175,12 @@ async function main(): Promise<void> {
     },
   });
 
+  // ── School logo (Phase 2) ─────────────────────────────────────────────
+  // Seeds the Qaid E Azam Model School logo from prisma/seed-assets into
+  // the file store and links it as SchoolSettings.logoFileId — only when
+  // no logo is set yet, so an admin-uploaded logo is never overwritten.
+  await seedSchoolLogo(admin.id);
+
   // ── Module 2: classes, students, guardians ───────────────────────────
   await seedModule2(admin.id);
 
@@ -187,17 +211,17 @@ async function main(): Promise<void> {
   console.log(`  Super Admin : ${admin.email} (role: SUPER_ADMIN)`);
   console.log(`  School      : ${SCHOOL_NAME} (${CURRENCY}, ${TIMEZONE})`);
   console.log(`  Year        : 2026-27 (current), grading scale seeded`);
-  console.log('  Module 2    : 6 subjects, classes Grade 1–6 (sections A/B), 12 students');
-  console.log('  Teacher     : teacher@school.local / Teacher@123456 (class teacher, Grade 1-A)');
+  console.log('  Module 2    : 6 subjects, classes Class-1–6 (sections A/B), 12 students');
+  console.log('  Teacher     : teacher@school.local / Teacher@123456 (class teacher, Class-1-A)');
   console.log('  Parent      : ahmed.khan@example.com / Parent@123456 (father of Ayesha Khan)');
-  console.log('  Module 3    : school calendar Mon–Fri for 2026-27, sample attendance Dec to date (Grade 1-A, Grade 2-A)');
-  console.log('  Module 4    : fee structures Grade 1–6, 2 discounts, active late-fine rule, Nov + Dec 2026 invoices (1 defaulter, partial payments)');
+  console.log('  Module 3    : school calendar Mon–Fri for 2026-27, sample attendance Dec to date (Class-1-A, Class-2-A)');
+  console.log('  Module 4    : fee structures Class-1–6, 2 discounts, active late-fine rule, Nov + Dec 2026 invoices (1 defaulter, partial payments)');
   console.log('  Module 5    : Mid-Term Examination (Term 2, published) with sample marks for all 12 students — 10 pass, 1 borderline (Ali Nawaz), 1 fail (Daniyal Iqbal); no one pre-promoted');
   console.log('  Module 6    : 3 teachers (Fatima EMP-0001, Ahmed Raza EMP-0002, Sara Khan EMP-0003) with salary structures, 1 advance (Fatima, balance 20000 after Nov recovery), Nov 2026 payroll APPROVED (Fatima paid, Sara partial, Ahmed unpaid), staff attendance Dec 1–8, 1 approved + 1 pending leave');
   console.log('  Module 7    : 6 expense categories, 4 vendors, 14 expenses Oct–Dec 2026 (7 paid, 2 approved, 3 pending, 1 rejected, 1 voided) with 1 real receipt PDF');
   console.log('  Module 8    : 5 inventory items (2 books, 3 uniforms), 3 purchases (2 received, 1 pending), 2 sales (1 charged to Ayesha Khan\'s Dec invoice, 1 direct), 1 low-stock variant');
-  console.log('  Module 9    : 3 syllabi for Term 2 (Grade 1 English 3/6 topics done, Grade 1 Maths 1/5, Grade 2 Science 0/4) with 1 real attachment PDF');
-  console.log('  Module 10   : first student logins (ayesha.khan@student.local, omar.ali@student.local / Student@123456), 10-question bank (Grade 1 English + Maths), 1 published English quiz with 2 submitted attempts (Ayesha 5/7, Omar 3/7)');
+  console.log('  Module 9    : 3 syllabi for Term 2 (Class-1 English 3/6 topics done, Class-1 Maths 1/5, Class-2 Science 0/4) with 1 real attachment PDF');
+  console.log('  Module 10   : first student logins (ayesha.khan@student.local, omar.ali@student.local / Student@123456), 10-question bank (Class-1 English + Maths), 1 published English quiz with 2 submitted attempts (Ayesha 5/7, Omar 3/7)');
   console.log('  Change the seed admin password after first login (Settings > Users).');
 }
 
@@ -226,6 +250,57 @@ type SeedStudent = {
 };
 
 /** Module 2 sample data. Idempotent — every row is upserted or looked up first. */
+/**
+ * Phase 2 — seed the school logo. The logo file lives in the repo at
+ * prisma/seed-assets/qaid-e-azam-model-school-logo.png so the seed is
+ * self-contained (the archive Mohsin publishes includes it). Candidates
+ * cover both run shapes: tsx from apps/api (cwd) and the compiled seed
+ * (dist/prisma/seed.js, __dirname). Missing asset = skip with a warning,
+ * never a failed seed.
+ */
+async function seedSchoolLogo(adminId: string): Promise<void> {
+  const settings = await prisma.schoolSettings.findFirst();
+  if (!settings || settings.logoFileId) return;
+  const assetName = 'qaid-e-azam-model-school-logo.png';
+  const candidates = [
+    path.join(__dirname, 'seed-assets', assetName),
+    path.join(process.cwd(), 'prisma', 'seed-assets', assetName),
+    path.join(process.cwd(), '..', '..', 'prisma', 'seed-assets', assetName),
+  ];
+  let bytes: Buffer | null = null;
+  for (const candidate of candidates) {
+    try {
+      bytes = await fs.readFile(candidate);
+      break;
+    } catch {
+      // try the next candidate
+    }
+  }
+  if (!bytes) {
+    console.log('  School logo : seed asset not found — logo left unset');
+    return;
+  }
+  const uploadsDir = resolveSeedUploadsDir();
+  const storageKey = `branding/${randomUUID()}-school-logo.png`;
+  const filePath = path.join(uploadsDir, storageKey);
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  await fs.writeFile(filePath, bytes);
+  const fileObject = await prisma.fileObject.create({
+    data: {
+      storageKey,
+      originalName: assetName,
+      mimeType: 'image/png',
+      sizeBytes: bytes.length,
+      uploadedById: adminId,
+    },
+  });
+  await prisma.schoolSettings.update({
+    where: { id: settings.id },
+    data: { logoFileId: fileObject.id },
+  });
+  console.log('  School logo : Qaid E Azam Model School logo seeded');
+}
+
 async function seedModule2(adminId: string): Promise<void> {
   const year = await prisma.academicYear.findFirstOrThrow({ where: { name: '2026-27' } });
 
@@ -248,8 +323,8 @@ async function seedModule2(adminId: string): Promise<void> {
     subjectByCode.set(s.code, row.id);
   }
 
-  // One teacher, used as class teacher for Grade 1-A and English teacher
-  // for Grade 1 — this is what teacher-scope tests exercise.
+  // One teacher, used as class teacher for Class-1-A and English teacher
+  // for Class-1 — this is what teacher-scope tests exercise.
   const teacherPasswordHash = await hash('Teacher@123456', { algorithm: Algorithm.Argon2id });
   const teacher = await prisma.user.upsert({
     where: { email: 'teacher@school.local' },
@@ -264,16 +339,34 @@ async function seedModule2(adminId: string): Promise<void> {
     },
   });
 
-  // Classes Grade 1–6, sections A/B, capacity 30.
-  const classNames = ['Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6'];
+  // Classes Play-Group to Class-10 (Phase 2 §6), sections A/B, capacity 30.
+  // Levels drive promotion order (level + 1 is the next class):
+  // Play-Group −2, Nursery −1, K-G 0, Class-1–10 = 1–10.
+  // Subjects are seeded only for Class-1–6 (the original classes); the
+  // new classes get their subjects assigned by Admin — no early-years
+  // subjects are invented here.
+  const classes: { name: string; level: number }[] = [
+    { name: 'Play-Group', level: -2 },
+    { name: 'Nursery', level: -1 },
+    { name: 'K-G', level: 0 },
+    { name: 'Class-1', level: 1 },
+    { name: 'Class-2', level: 2 },
+    { name: 'Class-3', level: 3 },
+    { name: 'Class-4', level: 4 },
+    { name: 'Class-5', level: 5 },
+    { name: 'Class-6', level: 6 },
+    { name: 'Class-7', level: 7 },
+    { name: 'Class-8', level: 8 },
+    { name: 'Class-9', level: 9 },
+    { name: 'Class-10', level: 10 },
+  ];
   const sectionByKey = new Map<string, string>();
   const classByName = new Map<string, string>();
-  for (let i = 0; i < classNames.length; i++) {
-    const className = classNames[i]!;
+  for (const { name: className, level } of classes) {
     const cls = await prisma.class.upsert({
       where: { academicYearId_name: { academicYearId: year.id, name: className } },
-      update: { level: i + 1, deletedAt: null },
-      create: { name: className, level: i + 1, academicYearId: year.id, createdById: adminId },
+      update: { level, deletedAt: null },
+      create: { name: className, level, academicYearId: year.id, createdById: adminId },
     });
     classByName.set(className, cls.id);
     for (const sectionName of ['A', 'B']) {
@@ -284,14 +377,15 @@ async function seedModule2(adminId: string): Promise<void> {
           name: sectionName,
           capacity: 30,
           classId: cls.id,
-          classTeacherId: className === 'Grade 1' && sectionName === 'A' ? teacher.id : null,
+          classTeacherId: className === 'Class-1' && sectionName === 'A' ? teacher.id : null,
           createdById: adminId,
         },
       });
       sectionByKey.set(`${className}|${sectionName}`, section.id);
     }
-    // Every class takes every subject; Grade 1 English is taught by the
-    // seeded teacher.
+    // Every original class takes every subject; Class-1 English is taught
+    // by the seeded teacher. New classes get their subjects from Admin.
+    if (level < 1 || level > 6) continue;
     for (const code of subjectByCode.keys()) {
       await prisma.classSubject.upsert({
         where: { classId_subjectId: { classId: cls.id, subjectId: subjectByCode.get(code)! } },
@@ -299,7 +393,7 @@ async function seedModule2(adminId: string): Promise<void> {
         create: {
           classId: cls.id,
           subjectId: subjectByCode.get(code)!,
-          teacherId: className === 'Grade 1' && code === 'ENG' ? teacher.id : null,
+          teacherId: className === 'Class-1' && code === 'ENG' ? teacher.id : null,
           maxMarks: 100,
           passMarks: 40,
           createdById: adminId,
@@ -313,80 +407,80 @@ async function seedModule2(adminId: string): Promise<void> {
     {
       admissionNo: 'ADM-2026-0001', firstName: 'Ayesha', lastName: 'Khan',
       dateOfBirth: '2019-03-12', gender: 'FEMALE', email: 'ayesha.khan@example.com',
-      className: 'Grade 1', sectionName: 'A', rollNo: 1,
+      className: 'Class-1', sectionName: 'A', rollNo: 1,
       guardians: [
-        { name: 'Ahmed Khan', relationship: 'FATHER', phone: '+966 50 000 0001', email: 'ahmed.khan@example.com', isPrimary: true },
-        { name: 'Sana Khan', relationship: 'MOTHER', phone: '+966 50 000 0002' },
+        { name: 'Ahmed Khan', relationship: 'FATHER', phone: '+92 300 000 0001', email: 'ahmed.khan@example.com', isPrimary: true },
+        { name: 'Sana Khan', relationship: 'MOTHER', phone: '+92 300 000 0002' },
       ],
     },
     {
       admissionNo: 'ADM-2026-0002', firstName: 'Omar', lastName: 'Ali',
       dateOfBirth: '2019-05-02', gender: 'MALE',
-      className: 'Grade 1', sectionName: 'A', rollNo: 2,
-      guardians: [{ name: 'Bilal Ali', relationship: 'FATHER', phone: '+966 50 000 0003', isPrimary: true }],
+      className: 'Class-1', sectionName: 'A', rollNo: 2,
+      guardians: [{ name: 'Bilal Ali', relationship: 'FATHER', phone: '+92 300 000 0003', isPrimary: true }],
     },
     {
       admissionNo: 'ADM-2026-0003', firstName: 'Sara', lastName: 'Ahmed',
       dateOfBirth: '2019-01-25', gender: 'FEMALE',
-      className: 'Grade 1', sectionName: 'B', rollNo: 1,
-      guardians: [{ name: 'Imran Ahmed', relationship: 'FATHER', phone: '+966 50 000 0004', isPrimary: true }],
+      className: 'Class-1', sectionName: 'B', rollNo: 1,
+      guardians: [{ name: 'Imran Ahmed', relationship: 'FATHER', phone: '+92 300 000 0004', isPrimary: true }],
     },
     {
       admissionNo: 'ADM-2026-0004', firstName: 'Bilal', lastName: 'Hussain',
       dateOfBirth: '2018-07-14', gender: 'MALE',
-      className: 'Grade 2', sectionName: 'A', rollNo: 1,
-      guardians: [{ name: 'Hussain Raza', relationship: 'FATHER', phone: '+966 50 000 0005', isPrimary: true }],
+      className: 'Class-2', sectionName: 'A', rollNo: 1,
+      guardians: [{ name: 'Hussain Raza', relationship: 'FATHER', phone: '+92 300 000 0005', isPrimary: true }],
     },
     {
       admissionNo: 'ADM-2026-0005', firstName: 'Maryam', lastName: 'Noor',
       dateOfBirth: '2018-09-30', gender: 'FEMALE',
-      className: 'Grade 2', sectionName: 'A', rollNo: 2,
+      className: 'Class-2', sectionName: 'A', rollNo: 2,
       guardians: [
-        { name: 'Noor Fatima', relationship: 'MOTHER', phone: '+966 50 000 0006', isPrimary: true },
-        { name: 'Khalid Noor', relationship: 'FATHER', phone: '+966 50 000 0007' },
+        { name: 'Noor Fatima', relationship: 'MOTHER', phone: '+92 300 000 0006', isPrimary: true },
+        { name: 'Khalid Noor', relationship: 'FATHER', phone: '+92 300 000 0007' },
       ],
     },
     {
       admissionNo: 'ADM-2026-0006', firstName: 'Hassan', lastName: 'Raza',
       dateOfBirth: '2018-04-08', gender: 'MALE',
-      className: 'Grade 2', sectionName: 'B', rollNo: 1,
-      guardians: [{ name: 'Raza Ahmed', relationship: 'FATHER', phone: '+966 50 000 0008', isPrimary: true }],
+      className: 'Class-2', sectionName: 'B', rollNo: 1,
+      guardians: [{ name: 'Raza Ahmed', relationship: 'FATHER', phone: '+92 300 000 0008', isPrimary: true }],
     },
     {
       admissionNo: 'ADM-2026-0007', firstName: 'Zainab', lastName: 'Fatima',
       dateOfBirth: '2017-11-19', gender: 'FEMALE',
-      className: 'Grade 3', sectionName: 'A', rollNo: 1,
-      guardians: [{ name: 'Fatima Zahra', relationship: 'MOTHER', phone: '+966 50 000 0009', isPrimary: true }],
+      className: 'Class-3', sectionName: 'A', rollNo: 1,
+      guardians: [{ name: 'Fatima Zahra', relationship: 'MOTHER', phone: '+92 300 000 0009', isPrimary: true }],
     },
     {
       admissionNo: 'ADM-2026-0008', firstName: 'Ali', lastName: 'Nawaz',
       dateOfBirth: '2017-06-22', gender: 'MALE',
-      className: 'Grade 3', sectionName: 'A', rollNo: 2,
-      guardians: [{ name: 'Nawaz Sharif', relationship: 'FATHER', phone: '+966 50 000 0010', isPrimary: true }],
+      className: 'Class-3', sectionName: 'A', rollNo: 2,
+      guardians: [{ name: 'Nawaz Sharif', relationship: 'FATHER', phone: '+92 300 000 0010', isPrimary: true }],
     },
     {
       admissionNo: 'ADM-2026-0009', firstName: 'Hira', lastName: 'Shah',
       dateOfBirth: '2016-02-10', gender: 'FEMALE',
-      className: 'Grade 4', sectionName: 'A', rollNo: 1,
-      guardians: [{ name: 'Shah Zeb', relationship: 'FATHER', phone: '+966 50 000 0011', isPrimary: true }],
+      className: 'Class-4', sectionName: 'A', rollNo: 1,
+      guardians: [{ name: 'Shah Zeb', relationship: 'FATHER', phone: '+92 300 000 0011', isPrimary: true }],
     },
     {
       admissionNo: 'ADM-2026-0010', firstName: 'Usman', lastName: 'Tariq',
       dateOfBirth: '2015-08-27', gender: 'MALE',
-      className: 'Grade 5', sectionName: 'A', rollNo: 1,
-      guardians: [{ name: 'Tariq Aziz', relationship: 'FATHER', phone: '+966 50 000 0012', isPrimary: true }],
+      className: 'Class-5', sectionName: 'A', rollNo: 1,
+      guardians: [{ name: 'Tariq Aziz', relationship: 'FATHER', phone: '+92 300 000 0012', isPrimary: true }],
     },
     {
       admissionNo: 'ADM-2026-0011', firstName: 'Amina', lastName: 'Siddiqui',
       dateOfBirth: '2015-12-05', gender: 'FEMALE',
-      className: 'Grade 5', sectionName: 'A', rollNo: 2,
-      guardians: [{ name: 'Siddiqui Khan', relationship: 'FATHER', phone: '+966 50 000 0013', isPrimary: true }],
+      className: 'Class-5', sectionName: 'A', rollNo: 2,
+      guardians: [{ name: 'Siddiqui Khan', relationship: 'FATHER', phone: '+92 300 000 0013', isPrimary: true }],
     },
     {
       admissionNo: 'ADM-2026-0012', firstName: 'Daniyal', lastName: 'Iqbal',
       dateOfBirth: '2014-10-17', gender: 'MALE',
-      className: 'Grade 6', sectionName: 'A', rollNo: 1,
-      guardians: [{ name: 'Iqbal Hussain', relationship: 'FATHER', phone: '+966 50 000 0014', isPrimary: true }],
+      className: 'Class-6', sectionName: 'A', rollNo: 1,
+      guardians: [{ name: 'Iqbal Hussain', relationship: 'FATHER', phone: '+92 300 000 0014', isPrimary: true }],
     },
   ];
 
@@ -450,7 +544,7 @@ async function seedModule2(adminId: string): Promise<void> {
       role: Role.PARENT,
       firstName: 'Ahmed',
       lastName: 'Khan',
-      phone: '+966 50 000 0001',
+      phone: '+92 300 000 0001',
       mustChangePassword: true,
       isActive: true,
     },
@@ -502,7 +596,7 @@ async function seedModule3(adminId: string, yearId: string): Promise<void> {
   }
   await prisma.schoolDay.createMany({ data: days, skipDuplicates: true });
 
-  // ── Sample attendance: December to date, Grade 1-A and Grade 2-A ──────
+  // ── Sample attendance: December to date, Class-1-A and Class-2-A ──────
   // Mixed statuses with realistic percentages (~85–90% present): a student
   // is absent when (dayOfMonth + studentIndex) % 7 === 0, late when % 9 === 0,
   // on leave when % 15 === 0, otherwise present. Weekends are skipped.
@@ -517,7 +611,7 @@ async function seedModule3(adminId: string, yearId: string): Promise<void> {
   const lastDate = new Date(
     `${todayStr < '2026-12-31' ? todayStr : '2026-12-31'}T00:00:00.000Z`,
   );
-  for (const className of ['Grade 1', 'Grade 2']) {
+  for (const className of ['Class-1', 'Class-2']) {
     const cls = await prisma.class.findFirst({
       where: { name: className, academicYearId: yearId },
     });
@@ -592,13 +686,25 @@ async function seedModule4(adminId: string, yearId: string): Promise<void> {
   const currency = settings.currency;
 
   // ── Fee structures: tuition scales by grade, exam fee, optional transport
-  const structures: { className: string; tuition: number; examFee: number }[] = [
-    { className: 'Grade 1', tuition: 12000, examFee: 2000 },
-    { className: 'Grade 2', tuition: 13000, examFee: 2000 },
-    { className: 'Grade 3', tuition: 14000, examFee: 2500 },
-    { className: 'Grade 4', tuition: 15000, examFee: 2500 },
-    { className: 'Grade 5', tuition: 16000, examFee: 3000 },
-    { className: 'Grade 6', tuition: 17000, examFee: 3000 },
+  // Fee structures: tuition scales by class, exam fee, optional transport.
+  // The new classes (Play-Group, Nursery, K-G, Class-7–10) get the
+  // Class-1 demo amounts, marked DEMO in the structure name — Mohsin
+  // sets the real PKR amounts per class in Fees. Never silently convert
+  // or invent amounts.
+  const structures: { className: string; tuition: number; examFee: number; demo?: boolean }[] = [
+    { className: 'Play-Group', tuition: 12000, examFee: 2000, demo: true },
+    { className: 'Nursery', tuition: 12000, examFee: 2000, demo: true },
+    { className: 'K-G', tuition: 12000, examFee: 2000, demo: true },
+    { className: 'Class-1', tuition: 12000, examFee: 2000 },
+    { className: 'Class-2', tuition: 13000, examFee: 2000 },
+    { className: 'Class-3', tuition: 14000, examFee: 2500 },
+    { className: 'Class-4', tuition: 15000, examFee: 2500 },
+    { className: 'Class-5', tuition: 16000, examFee: 3000 },
+    { className: 'Class-6', tuition: 17000, examFee: 3000 },
+    { className: 'Class-7', tuition: 12000, examFee: 2000, demo: true },
+    { className: 'Class-8', tuition: 12000, examFee: 2000, demo: true },
+    { className: 'Class-9', tuition: 12000, examFee: 2000, demo: true },
+    { className: 'Class-10', tuition: 12000, examFee: 2000, demo: true },
   ];
   const structureByClass = new Map<string, { id: string; components: { id: string; name: string; amountMinor: number; isOptional: boolean }[] }>();
   for (const s of structures) {
@@ -618,7 +724,7 @@ async function seedModule4(adminId: string, yearId: string): Promise<void> {
         data: {
           academicYearId: yearId,
           classId: cls.id,
-          name: `${s.className} monthly fees 2026-27`,
+          name: `${s.className} monthly fees 2026-27${s.demo ? ' (DEMO amounts — set real PKR fees in Fees)' : ''}`,
           billingCycle: 'MONTHLY',
           createdById: adminId,
           components: { create: components.map((c) => ({ ...c, createdById: adminId })) },
@@ -629,7 +735,7 @@ async function seedModule4(adminId: string, yearId: string): Promise<void> {
     structureByClass.set(cls.id, { id: structure.id, components: structure.components });
   }
 
-  // ── Discounts: 20% merit scholarship (Ayesha), $50 fixed (Omar) ──────
+  // ── Discounts: 20% merit scholarship (Ayesha), Rs 50 fixed (Omar) ──────
   const discountPlans = [
     { admissionNo: 'ADM-2026-0001', type: 'PERCENT' as const, value: 20, reason: 'Merit scholarship' },
     { admissionNo: 'ADM-2026-0002', type: 'FIXED' as const, value: 5000, reason: 'Sibling discount' },
@@ -656,7 +762,7 @@ async function seedModule4(adminId: string, yearId: string): Promise<void> {
     }
   }
 
-  // ── Late-fine rule: $5 per day, 3 grace days, $50 cap ────────────────
+  // ── Late-fine rule: Rs 5 per day, 3 grace days, Rs 50 cap ────────────────
   const activeRule = await prisma.lateFineRule.findFirst({ where: { isActive: true, deletedAt: null } });
   if (!activeRule) {
     await prisma.lateFineRule.create({
@@ -1112,33 +1218,33 @@ async function seedModule6(adminId: string, yearId: string): Promise<void> {
   const ahmedId = profiles.get('EMP-0002')!;
   const saraId = profiles.get('EMP-0003')!;
 
-  // Assignments — Fatima is already class teacher of Grade 1-A and teaches
-  // Grade 1 English (Module 2 seed). Ahmed: class teacher Grade 2-A,
-  // teaches Grade 2 Mathematics. Sara: class teacher Grade 3-A, teaches
-  // Grade 3 Science.
+  // Assignments — Fatima is already class teacher of Class-1-A and teaches
+  // Class-1 English (Module 2 seed). Ahmed: class teacher Class-2-A,
+  // teaches Class-2 Mathematics. Sara: class teacher Class-3-A, teaches
+  // Class-3 Science.
   const classByName = new Map<string, string>();
-  for (const name of ['Grade 1', 'Grade 2', 'Grade 3']) {
+  for (const name of ['Class-1', 'Class-2', 'Class-3']) {
     const cls = await prisma.class.findFirstOrThrow({
       where: { academicYearId: yearId, name },
     });
     classByName.set(name, cls.id);
   }
   await prisma.section.updateMany({
-    where: { classId: classByName.get('Grade 2'), name: 'A' },
+    where: { classId: classByName.get('Class-2'), name: 'A' },
     data: { classTeacherId: ahmedUser.id },
   });
   await prisma.section.updateMany({
-    where: { classId: classByName.get('Grade 3'), name: 'A' },
+    where: { classId: classByName.get('Class-3'), name: 'A' },
     data: { classTeacherId: saraUser.id },
   });
   const math = await prisma.subject.findFirstOrThrow({ where: { code: 'MATH' } });
   const science = await prisma.subject.findFirstOrThrow({ where: { code: 'SCI' } });
   await prisma.classSubject.updateMany({
-    where: { classId: classByName.get('Grade 2'), subjectId: math.id },
+    where: { classId: classByName.get('Class-2'), subjectId: math.id },
     data: { teacherId: ahmedUser.id },
   });
   await prisma.classSubject.updateMany({
-    where: { classId: classByName.get('Grade 3'), subjectId: science.id },
+    where: { classId: classByName.get('Class-3'), subjectId: science.id },
     data: { teacherId: saraUser.id },
   });
 
@@ -1401,10 +1507,10 @@ async function seedModule7(adminId: string): Promise<void> {
   }
 
   const vendors = [
-    { name: 'City Power & Water Co.', contact: 'Billing desk', phone: '+966 11 000 0001', email: 'billing@citypower.example' },
-    { name: 'Al-Noor Stationery', contact: 'Mr Noor', phone: '+966 55 000 0002', email: null },
-    { name: 'Swift Transport Services', contact: 'Dispatch', phone: '+966 55 000 0003', email: null },
-    { name: 'BrightFix Maintenance', contact: 'Mr Imran', phone: '+966 55 000 0004', email: null },
+    { name: 'City Power & Water Co.', contact: 'Billing desk', phone: '+92 21 000 0001', email: 'billing@citypower.example' },
+    { name: 'Al-Noor Stationery', contact: 'Mr Noor', phone: '+92 300 000 0002', email: null },
+    { name: 'Swift Transport Services', contact: 'Dispatch', phone: '+92 300 000 0003', email: null },
+    { name: 'BrightFix Maintenance', contact: 'Mr Imran', phone: '+92 300 000 0004', email: null },
   ];
   const vendorIds = new Map<string, string>();
   for (const spec of vendors) {
@@ -1476,10 +1582,10 @@ async function seedModule7(adminId: string): Promise<void> {
       const page = pdfDoc.addPage([420, 300]);
       const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
       const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-      page.drawText('[School Name]', { x: 40, y: 260, size: 14, font: bold });
+      page.drawText(SCHOOL_NAME, { x: 40, y: 260, size: 14, font: bold });
       page.drawText('Electricity bill — October 2026', { x: 40, y: 235, size: 12, font });
       page.drawText('Vendor: City Power & Water Co.', { x: 40, y: 210, size: 11, font });
-      page.drawText('Amount: 450.00 USD', { x: 40, y: 190, size: 11, font });
+      page.drawText('Amount: Rs 450.00', { x: 40, y: 190, size: 11, font });
       page.drawText('Seed receipt — sample file for the October electricity bill.', {
         x: 40,
         y: 160,
@@ -1489,7 +1595,7 @@ async function seedModule7(adminId: string): Promise<void> {
       });
       const bytes = await pdfDoc.save();
       const storageKey = `expenses/${created.id}/${randomUUID()}.pdf`;
-      const uploadsDir = process.env.UPLOADS_DIR ?? 'uploads';
+      const uploadsDir = resolveSeedUploadsDir();
       const filePath = path.join(uploadsDir, storageKey);
       await fs.mkdir(path.dirname(filePath), { recursive: true });
       await fs.writeFile(filePath, bytes);
@@ -1540,7 +1646,7 @@ async function seedModule8(adminId: string): Promise<void> {
         data: {
           name: 'Classic Uniforms Ltd.',
           contact: 'Mr Tariq',
-          phone: '+966 55 000 0005',
+          phone: '+92 300 000 0005',
           email: 'orders@classicuniforms.example',
           createdById: adminId,
         },
@@ -1552,17 +1658,17 @@ async function seedModule8(adminId: string): Promise<void> {
   // Items + variants (stock always lives on the variant — Module 8 rule).
   const items: SeedItemSpec[] = [
     {
-      name: 'Mathematics Textbook — Grade 1',
+      name: 'Mathematics Textbook — Class-1',
       type: 'BOOK',
       category: 'Textbooks',
-      description: 'Grade 1 mathematics textbook',
+      description: 'Class-1 mathematics textbook',
       variants: [{ name: 'Standard', sku: 'BK-MATH-G1', unitPriceMinor: 1500, lowStockThreshold: 5 }],
     },
     {
-      name: 'English Textbook — Grade 2',
+      name: 'English Textbook — Class-2',
       type: 'BOOK',
       category: 'Textbooks',
-      description: 'Grade 2 English textbook',
+      description: 'Class-2 English textbook',
       variants: [{ name: 'Standard', sku: 'BK-ENG-G2', unitPriceMinor: 1200, lowStockThreshold: 5 }],
     },
     {
@@ -1800,7 +1906,7 @@ async function seedModule8(adminId: string): Promise<void> {
       orderBy: { periodLabel: 'desc' },
     });
     if (openInvoice) {
-      const description = 'School Shirt — White (M) × 1, Mathematics Textbook — Grade 1 (Standard) × 1';
+      const description = 'School Shirt — White (M) × 1, Mathematics Textbook — Class-1 (Standard) × 1';
       const line = await prisma.invoiceItem.create({
         data: {
           invoiceId: openInvoice.id,
@@ -1905,15 +2011,15 @@ async function seedModule9(adminId: string): Promise<void> {
   const teacher = await prisma.user.findUnique({ where: { email: 'teacher@school.local' } });
 
   // Fixed to Term 2 (Dec 2026 – Mar 2027) so the demo state stays stable
-  // on re-runs. Grade 1 English is 3/6 done, Grade 1 Maths 1/5, Grade 2
+  // on re-runs. Class-1 English is 3/6 done, Class-1 Maths 1/5, Class-2
   // Science 0/4 — so the list, detail and progress pages all show
   // different states.
   const syllabi: SeedSyllabusSpec[] = [
     {
-      className: 'Grade 1',
+      className: 'Class-1',
       subjectCode: 'ENG',
       title: 'English — Term 2',
-      description: 'Reading, writing and grammar for Grade 1, Term 2.',
+      description: 'Reading, writing and grammar for Class-1, Term 2.',
       objectives: 'Pupils read simple texts fluently, write short paragraphs and use basic punctuation.',
       topics: [
         { title: 'Nouns and Pronouns', description: 'Naming words and words that replace them.', start: '2026-12-01', end: '2026-12-12', status: 'DONE' },
@@ -1926,10 +2032,10 @@ async function seedModule9(adminId: string): Promise<void> {
       withAttachment: true,
     },
     {
-      className: 'Grade 1',
+      className: 'Class-1',
       subjectCode: 'MATH',
       title: 'Mathematics — Term 2',
-      description: 'Numbers, addition and subtraction for Grade 1, Term 2.',
+      description: 'Numbers, addition and subtraction for Class-1, Term 2.',
       objectives: 'Pupils add and subtract within 100 and solve simple word problems.',
       topics: [
         { title: 'Numbers to 100', description: 'Counting, place value and number lines.', start: '2026-12-01', end: '2026-12-18', status: 'DONE' },
@@ -1940,10 +2046,10 @@ async function seedModule9(adminId: string): Promise<void> {
       ],
     },
     {
-      className: 'Grade 2',
+      className: 'Class-2',
       subjectCode: 'SCI',
       title: 'Science — Term 2',
-      description: 'Plants, animals and the world around us for Grade 2, Term 2.',
+      description: 'Plants, animals and the world around us for Class-2, Term 2.',
       objectives: 'Pupils describe living things, their needs and their habitats.',
       topics: [
         { title: 'Parts of a Plant', description: 'Roots, stem, leaves and flowers.', start: '2026-12-01', end: '2026-12-18', status: 'IN_PROGRESS' },
@@ -1998,7 +2104,7 @@ async function seedModule9(adminId: string): Promise<void> {
       }
     }
 
-    // One real attachment PDF (Grade 1 English), stored on disk like a real
+    // One real attachment PDF (Class-1 English), stored on disk like a real
     // upload so the download endpoint serves a genuine file.
     if (spec.withAttachment) {
       const existing = await prisma.syllabusAttachment.findFirst({
@@ -2009,9 +2115,9 @@ async function seedModule9(adminId: string): Promise<void> {
         const page = pdfDoc.addPage([420, 300]);
         const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
         const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-        page.drawText('[School Name]', { x: 40, y: 260, size: 14, font: bold });
-        page.drawText('Grade 1 English — Term 2 workbook', { x: 40, y: 235, size: 12, font });
-        page.drawText('Seed attachment — sample file for the Grade 1 English syllabus.', {
+        page.drawText(SCHOOL_NAME, { x: 40, y: 260, size: 14, font: bold });
+        page.drawText('Class-1 English — Term 2 workbook', { x: 40, y: 235, size: 12, font });
+        page.drawText('Seed attachment — sample file for the Class-1 English syllabus.', {
           x: 40,
           y: 210,
           size: 9,
@@ -2020,7 +2126,7 @@ async function seedModule9(adminId: string): Promise<void> {
         });
         const bytes = await pdfDoc.save();
         const storageKey = `syllabus/${syllabus.id}/${randomUUID()}.pdf`;
-        const uploadsDir = process.env.UPLOADS_DIR ?? 'uploads';
+        const uploadsDir = resolveSeedUploadsDir();
         const filePath = path.join(uploadsDir, storageKey);
         await fs.mkdir(path.dirname(filePath), { recursive: true });
         await fs.writeFile(filePath, bytes);
@@ -2067,13 +2173,13 @@ async function seedModule10(adminId: string): Promise<void> {
     where: { academicYearId: year.id, sequence: 2 },
   });
   const grade1 = await prisma.class.findFirstOrThrow({
-    where: { academicYearId: year.id, name: 'Grade 1' },
+    where: { academicYearId: year.id, name: 'Class-1' },
   });
   const teacher = await prisma.user.findUnique({ where: { email: 'teacher@school.local' } });
 
   // First student logins in the system — no student login existed before
   // Module 10 (Module 2 noted this as not built yet). Both students are in
-  // Grade 1-A, so they can take the seeded quiz.
+  // Class-1-A, so they can take the seeded quiz.
   for (const spec of [
     { admissionNo: 'ADM-2026-0001', email: 'ayesha.khan@student.local', firstName: 'Ayesha', lastName: 'Khan' },
     { admissionNo: 'ADM-2026-0002', email: 'omar.ali@student.local', firstName: 'Omar', lastName: 'Ali' },
@@ -2095,7 +2201,7 @@ async function seedModule10(adminId: string): Promise<void> {
     await prisma.student.update({ where: { admissionNo: spec.admissionNo }, data: { userId: user.id } });
   }
 
-  // Question bank: 10 questions, 5 English + 5 Maths, all Grade 1.
+  // Question bank: 10 questions, 5 English + 5 Maths, all Class-1.
   const bank: SeedBankQuestion[] = [
     { prompt: 'What is 7 × 8?', type: 'MCQ', options: ['54', '56', '58'], correctAnswer: '56', marks: 2, difficulty: 'MEDIUM', topic: 'Multiplication', subjectCode: 'ENG' },
     { prompt: 'Which word is a noun?', type: 'MCQ', options: ['Run', 'Happy', 'Dog'], correctAnswer: 'Dog', marks: 1, difficulty: 'EASY', topic: 'Parts of speech', subjectCode: 'ENG' },
@@ -2136,7 +2242,7 @@ async function seedModule10(adminId: string): Promise<void> {
     });
   }
 
-  // One published quiz: Grade 1 English, the 4 English bank questions
+  // One published quiz: Class-1 English, the 4 English bank questions
   // above (total 7 marks), 30 minutes. The window is relative to the seed
   // run (today → +7 days) so the demo quiz is always takable on a fresh
   // seed; re-seeding refreshes the window and resets its two demo attempts.

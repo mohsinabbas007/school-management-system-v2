@@ -22,7 +22,7 @@ describe('OnlineTestsService (mocked Prisma)', () => {
   const parent = { ...admin, id: 'parent-1', email: 'parent@school.local', role: 'PARENT' as const };
 
   const yearRow = { id: 'year-1', name: '2026-27' };
-  const classRow = { id: 'class-1', name: 'Grade 1', academicYearId: 'year-1' };
+  const classRow = { id: 'class-1', name: 'Class-1', academicYearId: 'year-1' };
   const subjectRow = { id: 'subject-1', name: 'English', code: 'ENG' };
   const otherSubjectRow = { id: 'subject-2', name: 'Maths', code: 'MATH' };
   const termRow = { id: 'term-1', name: 'Term 2', academicYearId: 'year-1' };
@@ -61,7 +61,7 @@ describe('OnlineTestsService (mocked Prisma)', () => {
     const question = questionFixture();
     return {
       id: 'test-1',
-      title: 'Grade 1 English — Weekly Quiz',
+      title: 'Class-1 English — Weekly Quiz',
       instructions: null,
       classId: 'class-1',
       class: classRow,
@@ -308,7 +308,7 @@ describe('OnlineTestsService (mocked Prisma)', () => {
       prisma.onlineTest.create.mockResolvedValue(created);
       const window = futureWindow();
       const result = await service.createTest(admin, {
-        title: 'Grade 1 English — Weekly Quiz',
+        title: 'Class-1 English — Weekly Quiz',
         classId: 'class-1',
         subjectId: 'subject-1',
         durationMinutes: 30,

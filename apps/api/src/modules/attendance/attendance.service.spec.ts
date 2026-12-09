@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { AuditService } from '../audit/audit.service';
+import { HolidaysService } from '../holidays/holidays.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StudentsService } from '../students/students.service';
 import {
@@ -33,6 +34,7 @@ describe('AttendanceService', () => {
 
   let prisma: MockPrisma;
   let audit: { write: jest.Mock };
+  let holidays: { findCovering: jest.Mock };
   let students: { currentAcademicYear: jest.Mock; teacherClassIds: jest.Mock; assertCanReadStudent: jest.Mock };
   let tx: { studentAttendance: { create: jest.Mock; update: jest.Mock } };
 
@@ -125,6 +127,7 @@ describe('AttendanceService', () => {
       $transaction: jest.fn((cb: (t: typeof tx) => Promise<unknown>) => cb(tx)),
     };
     audit = { write: jest.fn().mockResolvedValue(undefined) };
+    holidays = { findCovering: jest.fn().mockResolvedValue(null) };
     students = {
       currentAcademicYear: jest.fn().mockResolvedValue(year),
       teacherClassIds: jest.fn().mockResolvedValue(['class-1']),
@@ -136,6 +139,7 @@ describe('AttendanceService', () => {
         AttendanceService,
         { provide: PrismaService, useValue: prisma },
         { provide: AuditService, useValue: audit },
+        { provide: HolidaysService, useValue: holidays },
         { provide: StudentsService, useValue: students },
       ],
     }).compile();
@@ -290,6 +294,24 @@ describe('AttendanceService', () => {
       await expect(service.markBulk(teacher, markDto({ date: yesterday }))).rejects.toThrow(
         ForbiddenException,
       );
+    });
+
+    it('blocks marking on a holiday, naming the holiday (Phase 2 Step 4)', async () => {
+      holidays.findCovering.mockResolvedValue({
+        id: 'hol-1',
+        name: 'Eid-ul-Fitr',
+        type: 'PUBLIC',
+        startDate: today,
+        endDate: today,
+        academicYearId: 'year-1',
+        academicYearName: '2026-27',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+      await expect(service.markBulk(admin, markDto())).rejects.toThrow(
+        'Cannot mark attendance on Eid-ul-Fitr',
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
     });
   });
 

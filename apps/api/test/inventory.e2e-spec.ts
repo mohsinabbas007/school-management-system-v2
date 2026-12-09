@@ -999,4 +999,69 @@ describe('Inventory (e2e)', () => {
       .expect(404);
     await http.get('/api/v1/inventory/sales').expect(401);
   });
+
+  // ── Sale invoice (Phase 2 Step 6) ─────────────────────────────────────────
+
+  it('serves a sale invoice PDF with the derived invoice number', async () => {
+    const sale = await http
+      .get(`/api/v1/inventory/sales/${bilalDirectSaleId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(sale.body.saleNo).toMatch(/^SAL-2026-\d{4}$/);
+    expect(sale.body.invoiceNo).toBe(`INV-${sale.body.saleNo}`);
+
+    const invoice = await http
+      .get(`/api/v1/inventory/sales/${bilalDirectSaleId}/invoice`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(invoice.headers['content-type']).toBe('application/pdf');
+    expect(invoice.headers['content-disposition']).toContain(`INV-${sale.body.saleNo}.pdf`);
+    expect((invoice.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+
+    // The student the sale belongs to can download their own invoice.
+    await http
+      .get(`/api/v1/inventory/sales/${bilalDirectSaleId}/invoice`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .expect(200);
+    // Another family cannot (404, not 403); a teacher cannot at all (403).
+    await http
+      .get(`/api/v1/inventory/sales/${bilalDirectSaleId}/invoice`)
+      .set('Authorization', `Bearer ${parentToken}`)
+      .expect(404);
+    await http
+      .get(`/api/v1/inventory/sales/${bilalDirectSaleId}/invoice`)
+      .set('Authorization', `Bearer ${teacher1Token}`)
+      .expect(403);
+    // Unknown sale → 404; anonymous → 401.
+    await http
+      .get('/api/v1/inventory/sales/00000000-0000-0000-0000-000000000000/invoice')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(404);
+    await http.get(`/api/v1/inventory/sales/${bilalDirectSaleId}/invoice`).expect(401);
+  });
+
+  it('regenerates the invoice after voiding, so it shows the VOID marking', async () => {
+    const created = await http
+      .post('/api/v1/inventory/sales')
+      .set('Authorization', `Bearer ${accountantToken}`)
+      .send({
+        studentId: bilalId,
+        saleDate: '2026-12-08',
+        billingType: 'DIRECT',
+        paymentMethod: 'CASH',
+        lines: [{ variantId: bookVariantId, quantity: 1 }],
+      })
+      .expect(201);
+    await http
+      .post(`/api/v1/inventory/sales/${created.body.id}/void`)
+      .set('Authorization', `Bearer ${accountantToken}`)
+      .send({ reason: 'Wrong book issued' })
+      .expect(201);
+    const invoice = await http
+      .get(`/api/v1/inventory/sales/${created.body.id}/invoice`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(invoice.headers['content-type']).toBe('application/pdf');
+    expect((invoice.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+  });
 });

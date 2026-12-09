@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, Loader2 } from 'lucide-react';
 import {
   INVENTORY_BILLING_TYPE_LABELS,
   INVENTORY_CHARGE_STATUS_LABELS,
@@ -16,7 +16,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { api, ApiClientError } from '@/lib/api-client';
+import { PrintButton } from '@/components/ui/print-button';
+import { PrintHeader } from '@/components/ui/print-header';
+import { api, ApiClient, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { chargeStatusClasses, saleStatusClasses } from '@/lib/inventory';
 import { useSettings } from '@/lib/settings-context';
@@ -56,6 +58,23 @@ export default function SaleDetailPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function handleDownloadInvoice() {
+    if (!sale) return;
+    setWorking(true);
+    setNotice(null);
+    try {
+      const file = await api.downloadSaleInvoice(sale.id);
+      ApiClient.saveFile(file);
+    } catch (err) {
+      setNotice({
+        kind: 'error',
+        message: err instanceof ApiClientError ? err.message : 'Could not download the invoice.',
+      });
+    } finally {
+      setWorking(false);
+    }
+  }
 
   async function handleVoid() {
     if (!voidReason.trim()) {
@@ -97,14 +116,18 @@ export default function SaleDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <PrintHeader
+        title={`Sale Invoice ${sale.invoiceNo}`}
+        subtitle={`${sale.studentName} (${sale.admissionNo}) · ${sale.saleDate}`}
+      />
+      <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link href="/inventory/sales" className="text-sm text-accent hover:underline">
             ← Sales &amp; issues
           </Link>
           <h2 className="text-2xl font-semibold tracking-tight">{sale.saleNo}</h2>
           <p className="text-muted-foreground">
-            {sale.studentName} ({sale.admissionNo})
+            Invoice {sale.invoiceNo} · {sale.studentName} ({sale.admissionNo})
             {sale.className ? ` · ${sale.className}${sale.sectionName ? `-${sale.sectionName}` : ''}` : ''} ·{' '}
             {sale.saleDate}
           </p>
@@ -113,6 +136,10 @@ export default function SaleDetailPage() {
           <span className={cn('rounded-full px-2 py-1 text-xs font-medium', saleStatusClasses(sale.status))}>
             {INVENTORY_SALE_STATUS_LABELS[sale.status]}
           </span>
+          <Button variant="outline" disabled={working} onClick={() => void handleDownloadInvoice()}>
+            <Download className="size-4" /> Download invoice (PDF)
+          </Button>
+          <PrintButton label="Print invoice" />
           {canManage && sale.status === 'COMPLETED' && (
             <Button variant="outline" disabled={working} onClick={() => setShowVoid((v) => !v)}>
               Void sale

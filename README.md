@@ -1,12 +1,16 @@
 # School Management System
 
-A professional, production-ready, web-based School Management System for **[School Name]** — admissions, attendance, fees, results and promotion, staff and payroll, expenses, books and uniforms, syllabus and online tests, in one secure, role-based application.
+A professional, production-ready, web-based School Management System for **Qaid E Azam Model School** — admissions, attendance, fees, results and promotion, staff and payroll, expenses, books and uniforms, syllabus and online tests, in one secure, role-based application.
 
-> **Status: Module 11 — Dashboard — complete. All 11 modules are now built — the application is complete.**
+> **Status: Phase 2 — Pakistan customisation — complete (Steps 1–7). All 11 modules plus the Phase 2 customisation are now built — the application is complete.**
 > Modules ship in the order agreed in the architecture document
 > (`docs/school-management-system-architecture.pdf`): authentication, students,
 > attendance, fees, results, teachers and salaries, expenses, inventory,
-> syllabus, online tests, dashboard.
+> syllabus, online tests, dashboard. Phase 2 (see `docs/phase-2-step-*.md`)
+> adds Pakistan localisation (PKR, Asia/Karachi, DD/MM/YYYY), the school
+> branding, a modern grouped sidebar and dashboard, classes Play-Group to
+> Class-10, holidays, profile photos, inventory sale invoices, and the
+> shared print + dialog/toast polish.
 
 ## Stack
 

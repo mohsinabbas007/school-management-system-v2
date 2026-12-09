@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/ui/page-header';
 import { api, ApiClient, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { itemTypeClasses, lowStockClasses } from '@/lib/inventory';
@@ -119,25 +120,22 @@ export default function InventoryPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-semibold tracking-tight">Inventory</h2>
-          <p className="text-muted-foreground">
-            Books and uniforms — stock is derived from every movement, never a stored counter.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" asChild>
-            <Link href="/inventory/purchases">Purchases</Link>
-          </Button>
-          <Button variant="outline" asChild>
-            <Link href="/inventory/sales">Sales &amp; issues</Link>
-          </Button>
-          <Button variant="outline" asChild>
-            <Link href="/inventory/low-stock">Low stock</Link>
-          </Button>
-          <Button variant="outline" asChild>
-            <Link href="/inventory/reports">Reports</Link>
+      <PageHeader
+        title="Inventory"
+        description="Books and uniforms — stock is derived from every movement, never a stored counter."
+        actions={
+          <>
+            <Button variant="outline" asChild>
+              <Link href="/inventory/purchases">Purchases</Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link href="/inventory/sales">Sales &amp; issues</Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link href="/inventory/low-stock">Low stock</Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link href="/inventory/reports">Reports</Link>
           </Button>
           <Button variant="outline" disabled={exporting} onClick={() => void handleExport('xlsx')}>
             {exporting ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
@@ -153,8 +151,9 @@ export default function InventoryPage() {
               </Link>
             </Button>
           )}
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {notice && (
         <Alert variant={notice.kind === 'error' ? 'destructive' : 'default'}>

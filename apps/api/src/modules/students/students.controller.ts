@@ -162,6 +162,51 @@ export class StudentsController {
     return this.students.findById(actor, id, academicYearId);
   }
 
+  // ── Profile photo (Phase 2 Step 5) ──────────────────────────────────────
+
+  @Post(':id/photo')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 2 * 1024 * 1024 },
+      fileFilter: (_req, file, cb) => {
+        const ok = file.mimetype === 'image/jpeg' || file.mimetype === 'image/png';
+        cb(ok ? null : new BadRequestException('Photo must be a JPG or PNG image'), ok);
+      },
+    }),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Upload a student profile photo (JPG/PNG, max 2 MB)' })
+  @ApiResponse({ status: 400, description: 'File too large or of a disallowed type' })
+  uploadPhoto(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.students.uploadPhoto(actor, id, file);
+  }
+
+  @Get(':id/photo')
+  @ApiOperation({ summary: 'Download a student profile photo (permission-checked, same scope as the profile)' })
+  async downloadPhoto(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const file = await this.students.getPhoto(actor, id);
+    res.setHeader('Content-Type', file.mimeType);
+    res.setHeader('Content-Length', String(file.sizeBytes));
+    res.setHeader('Content-Disposition', `inline; filename="${file.fileName.replace(/"/g, '')}"`);
+    createReadStream(file.filePath).pipe(res);
+  }
+
+  @Delete(':id/photo')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @ApiOperation({ summary: 'Remove a student profile photo (the file is kept on record)' })
+  deletePhoto(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string) {
+    return this.students.deletePhoto(actor, id);
+  }
+
   @Patch(':id')
   @Roles('SUPER_ADMIN', 'ADMIN')
   @ApiOperation({ summary: 'Edit a student profile' })
