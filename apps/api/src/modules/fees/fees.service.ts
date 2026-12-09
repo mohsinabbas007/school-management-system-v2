@@ -1541,7 +1541,13 @@ export class FeesService {
       receivedByName: this.personName(payment.receivedBy),
       paidToDateMinor: paidToDate,
       outstandingMinor: outstandingBalance(payment.invoice.totalMinor, paidToDate),
-      currency: payment.invoice.currency,
+      // Phase 6 — always the school's CURRENT currency, never the invoice's
+      // stored currency. Invoices created when the school currency was USD
+      // (the Phase 1 placeholder) keep that stored value forever, so a
+      // receipt rendered from it showed "$" long after the school switched
+      // to PKR. Amounts are minor units of the school's single operating
+      // currency, so the current settings currency is the correct one.
+      currency: settings.currency,
       receiptFooter: settings.receiptFooter,
     };
   }

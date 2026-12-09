@@ -19,6 +19,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
+import { EmptyState } from '@/components/ui/empty-state';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { useReason } from '@/components/ui/reason-dialog';
@@ -349,14 +350,14 @@ export default function InvoicesPage() {
               <Loader2 className="size-6 animate-spin text-muted-foreground" aria-label="Loading invoices" />
             </div>
           ) : invoices.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed py-16 text-center">
-              <p className="font-medium">No invoices found</p>
-              <p className="text-sm text-muted-foreground">
-                {canManage
+            <EmptyState
+              title="No invoices found"
+              description={
+                canManage
                   ? 'Generate invoices for a month above, or try different filters.'
-                  : 'No invoices match these filters.'}
-              </p>
-            </div>
+                  : 'No invoices match these filters.'
+              }
+            />
           ) : (
             <div className="overflow-x-auto rounded-md border">
               <table className="w-full text-sm">

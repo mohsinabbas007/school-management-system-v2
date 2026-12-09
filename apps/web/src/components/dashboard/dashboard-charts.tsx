@@ -10,6 +10,7 @@ import {
   ComposedChart,
   Legend,
   Line,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -117,13 +118,22 @@ export function IncomeVsExpensesChartCard({
           <Legend />
           <Bar dataKey="incomeMinor" name="Income" fill={INCOME_FILL} radius={[4, 4, 0, 0]} />
           <Bar dataKey="expensesMinor" name="Expenses" fill={EXPENSES_FILL} radius={[4, 4, 0, 0]} />
+          {/* Phase 6 — the Net line is straight segments between the actual
+              monthly points (never a smoothed curve), with a dot on every
+              month and a zero reference line. The old `monotone` curve
+              implied values between months that do not exist, so a genuine
+              negative October (Rs 1,000 of expenses, no collections yet)
+              read as a mysterious dip "around Sep–Oct" instead of a point
+              anchored at October, directly above its expense bar. */}
+          <ReferenceLine y={0} stroke={NET_STROKE} strokeOpacity={0.5} />
           <Line
-            type="monotone"
+            type="linear"
             dataKey="netMinor"
             name="Net"
             stroke={NET_STROKE}
             strokeWidth={2}
-            dot={false}
+            dot={{ r: 3, fill: NET_STROKE, strokeWidth: 0 }}
+            activeDot={{ r: 4 }}
           />
         </ComposedChart>
       </ResponsiveContainer>

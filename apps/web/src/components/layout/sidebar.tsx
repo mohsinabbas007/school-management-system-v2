@@ -87,7 +87,7 @@ export function Sidebar({ collapsed, onToggle, schoolName, mobileOpen, onCloseMo
   })).filter((group) => group.items.length > 0);
 
   const content = (
-    <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
+    <div className="sidebar-pattern flex h-full flex-col bg-sidebar text-sidebar-foreground">
       {/* Phase 5 — logo header with a subtle top sheen so the brand row
           reads as a designed header, not a plain dark strip. */}
       <div className="flex h-16 items-center gap-2.5 border-b border-white/10 bg-white/[0.03] px-4">

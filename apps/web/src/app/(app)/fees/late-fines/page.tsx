@@ -13,6 +13,7 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -283,12 +284,7 @@ export default function LateFineRulesPage() {
               <Loader2 className="size-6 animate-spin text-muted-foreground" aria-label="Loading rules" />
             </div>
           ) : rules.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed py-16 text-center">
-              <p className="font-medium">No late-fine rules yet</p>
-              <p className="text-sm text-muted-foreground">
-                Without an active rule, overdue invoices never accrue a fine.
-              </p>
-            </div>
+            <EmptyState title="No late-fine rules yet" description="Without an active rule, overdue invoices never accrue a fine." />
           ) : (
             <div className="space-y-3">
               {rules.map((rule) => (

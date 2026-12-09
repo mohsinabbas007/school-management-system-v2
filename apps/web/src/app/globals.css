@@ -111,6 +111,20 @@
   background: rgb(255 255 255 / 0.45);
 }
 
+/*
+ * Sidebar pattern (Phase 6). Mohsin's reference is a pale-blue field of
+ * repeating eight-pointed star / quatrefoil outlines. Adapted to the dark
+ * navy sidebar as a very faint white star tile (two overlapping squares,
+ * one rotated 45°, plus a centre dot) so the texture reads without ever
+ * fighting the labels or the solid icon chips. Pure CSS/SVG — no assets.
+ * The pattern layers over the sidebar background colour; in dark mode the
+ * sidebar is a deeper navy and the same faint tile still works.
+ */
+.sidebar-pattern {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.06'%3E%3Crect x='22' y='22' width='20' height='20'/%3E%3Crect x='22' y='22' width='20' height='20' transform='rotate(45 32 32)'/%3E%3Ccircle cx='32' cy='32' r='3'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 64px 64px;
+}
+
 /* Content areas: thin, theme-aware scrollbars instead of the chunky default. */
 :root {
   scrollbar-width: thin;

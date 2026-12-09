@@ -3,7 +3,12 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
 const alertVariants = cva(
-  'relative w-full rounded-lg border px-4 py-3 text-sm [&>svg+div]:translate-y-[-3px] [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-4 [&>svg]:text-foreground [&~*]:pl-7',
+  // Phase 6 — the padding rule must be `[&>svg~*]:pl-7` (children that
+  // follow the icon get the left padding). The previous `[&~*]:pl-7`
+  // selected siblings of the alert itself, so the description started
+  // under the absolutely-positioned icon and the icon overlapped the
+  // first characters ("6 class(es)…" read as "es)…").
+  'relative w-full rounded-lg border px-4 py-3 text-sm [&>svg+div]:translate-y-[-3px] [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-4 [&>svg]:text-foreground [&>svg~*]:pl-7',
   {
     variants: {
       variant: {

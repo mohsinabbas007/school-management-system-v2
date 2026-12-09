@@ -16,6 +16,7 @@
  * classes, parent own child, 404-not-403 for out-of-scope reads).
  */
 import { execSync } from 'node:child_process';
+import { inflateSync } from 'node:zlib';
 import { Algorithm, hash } from '@node-rs/argon2';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
@@ -657,6 +658,69 @@ describe('Fees (e2e)', () => {
       .get(`/api/v1/fees/receipts/${bilalReceiptId}/download`)
       .set('Authorization', `Bearer ${parentToken}`)
       .expect(404);
+  });
+
+  it('renders receipts in the school currency even when the invoice was stored in another currency (Phase 6)', async () => {
+    // Invoices in this suite are stored in USD (the settings currency when
+    // they were created). If the school later switches currency, receipts
+    // must follow the CURRENT school currency — the live bug was a receipt
+    // showing "$" everywhere after the school moved to PKR.
+    // pdf-lib Flate-compresses content streams, so plain-text search of
+    // the bytes never works: inflate the streams, then decode the hex and
+    // literal strings pdf-lib writes for each drawn text run.
+    const extractPdfText = (buffer: Buffer): string => {
+      const latin = buffer.toString('latin1');
+      const chunks: string[] = [];
+      const streamRe = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+      let m: RegExpExecArray | null;
+      while ((m = streamRe.exec(latin)) !== null) {
+        const raw = Buffer.from(m[1] ?? '', 'latin1');
+        try {
+          chunks.push(inflateSync(raw).toString('latin1'));
+        } catch {
+          chunks.push(m[1] ?? '');
+        }
+      }
+      const joined = chunks.join('\n');
+      const out: string[] = [];
+      for (const h of joined.matchAll(/<([0-9A-Fa-f\s]+)>/g)) {
+        const hex = (h[1] ?? '').replace(/\s+/g, '');
+        if (hex.length > 0 && hex.length % 2 === 0) out.push(Buffer.from(hex, 'hex').toString('latin1'));
+      }
+      for (const l of joined.matchAll(/\((?:\\.|[^()\\])*\)/g)) {
+        out.push(l[0].slice(1, -1).replace(/\\([()\\])/g, '$1'));
+      }
+      return out.join(' ');
+    };
+    const parseBinary = (res: any, cb: (err: Error | null, data?: Buffer) => void) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => chunks.push(chunk));
+      res.on('end', () => cb(null, Buffer.concat(chunks)));
+    };
+
+    await prisma.schoolSettings.updateMany({ data: { currency: 'PKR' } });
+    try {
+      // Drop the stored PDF (rendered with "$" at payment time) so the
+      // download regenerates from the current data, as the live download
+      // path does whenever the stored file is missing.
+      const receipt = await prisma.receipt.findUniqueOrThrow({ where: { id: ayeshaReceiptId } });
+      if (receipt.pdfFileId) {
+        await prisma.fileObject.delete({ where: { id: receipt.pdfFileId } }).catch(() => undefined);
+        await prisma.receipt.update({ where: { id: ayeshaReceiptId }, data: { pdfFileId: null } });
+      }
+      const res = await http
+        .get(`/api/v1/fees/receipts/${ayeshaReceiptId}/download`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .buffer(true)
+        .parse(parseBinary)
+        .expect(200);
+      const text = extractPdfText(res.body as Buffer);
+      expect(text).toContain('Rs');
+      expect(text).not.toContain('$');
+    } finally {
+      // The rest of the suite runs against USD settings.
+      await prisma.schoolSettings.updateMany({ data: { currency: 'USD' } });
+    }
   });
 
   // ── Late fines, defaulters, reports ─────────────────────────────────────

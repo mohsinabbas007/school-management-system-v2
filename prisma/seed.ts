@@ -218,7 +218,7 @@ async function main(): Promise<void> {
   console.log('  Teacher     : teacher@school.local / Teacher@123456 (class teacher, Class-1-A)');
   console.log('  Parent      : ahmed.khan@example.com / Parent@123456 (father of Ayesha Khan)');
   console.log('  Module 3    : school calendar Mon–Fri for 2026-27, sample attendance Dec to date (Class-1-A, Class-2-A)');
-  console.log('  Module 4    : fee structures Class-1–6, 2 discounts, active late-fine rule, Nov + Dec 2026 invoices (1 defaulter, partial payments)');
+  console.log('  Module 4    : fee structures Class-1–6, 2 discounts, active late-fine rule, Oct + Nov + Dec 2026 invoices (1 defaulter, partial payments)');
   console.log('  Module 5    : Mid-Term Examination (Term 2, published) with sample marks for all 12 students — 10 pass, 1 borderline (Ali Nawaz), 1 fail (Daniyal Iqbal); no one pre-promoted');
   console.log('  Module 6    : 3 teachers (Fatima EMP-0001, Ahmed Raza EMP-0002, Sara Khan EMP-0003) with salary structures, 1 advance (Fatima, balance 20000 after Nov recovery), Nov 2026 payroll APPROVED (Fatima paid, Sara partial, Ahmed unpaid), staff attendance Dec 1–8, 1 approved + 1 pending leave');
   console.log('  Module 7    : 6 expense categories, 4 vendors, 14 expenses Oct–Dec 2026 (7 paid, 2 approved, 3 pending, 1 rejected, 1 voided) with 1 real receipt PDF');
@@ -873,27 +873,33 @@ async function seedModule4(adminId: string, yearId: string): Promise<void> {
     `RCT-${startYear}-`,
   );
 
-  // ── Invoices for November and December 2026 ──────────────────────────
+  // ── Invoices for October, November and December 2026 ───────────────
   // Payment plan: 'full' pays the invoice in full, a number pays that much,
-  // 'none' leaves it unpaid. November is due 2026-11-15 (overdue by Dec 8);
-  // December is due 2026-12-22 (not yet overdue).
+  // 'none' leaves it unpaid. October is due 2026-10-15, November is due
+  // 2026-11-15 (overdue by Dec 8); December is due 2026-12-22 (not yet
+  // overdue). Phase 6 — October invoices exist so the demo year has fee
+  // collections in the same month expenses start: previously invoices
+  // began in November while expenses began in October, so October showed
+  // Rs 1,000 of expenses with no income and the dashboard Net line dipped
+  // below zero for a month that genuinely had no collections.
   const periods = [
+    { period: '2026-10', issueDate: '2026-10-01', dueDate: '2026-10-15', paidAt: '2026-10-10' },
     { period: '2026-11', issueDate: '2026-11-01', dueDate: '2026-11-15', paidAt: '2026-11-10' },
     { period: '2026-12', issueDate: '2026-12-08', dueDate: '2026-12-22', paidAt: '2026-12-08' },
   ];
   const paymentPlan: Record<string, Record<string, number | 'full' | 'none'>> = {
-    'ADM-2026-0001': { '2026-11': 'full', '2026-12': 5000 }, // Ayesha: partial in Dec
-    'ADM-2026-0002': { '2026-11': 'full', '2026-12': 'full' }, // Omar
-    'ADM-2026-0003': { '2026-11': 'full', '2026-12': 'full' }, // Sara
-    'ADM-2026-0004': { '2026-11': 'full', '2026-12': 'full' }, // Bilal
-    'ADM-2026-0005': { '2026-11': 6000, '2026-12': 'none' }, // Maryam: partial Nov, unpaid Dec
-    'ADM-2026-0006': { '2026-11': 'full', '2026-12': 'full' }, // Hassan
-    'ADM-2026-0007': { '2026-11': 'full', '2026-12': 'full' }, // Zainab
-    'ADM-2026-0008': { '2026-11': 'full', '2026-12': 10000 }, // Ali: partial in Dec
-    'ADM-2026-0009': { '2026-11': 'full', '2026-12': 'none' }, // Hira: unpaid Dec
-    'ADM-2026-0010': { '2026-11': 'full', '2026-12': 'full' }, // Usman
-    'ADM-2026-0011': { '2026-11': 'full', '2026-12': 'full' }, // Amina
-    'ADM-2026-0012': { '2026-11': 'none', '2026-12': 'none' }, // Daniyal: the defaulter
+    'ADM-2026-0001': { '2026-10': 'full', '2026-11': 'full', '2026-12': 5000 }, // Ayesha: partial in Dec
+    'ADM-2026-0002': { '2026-10': 'full', '2026-11': 'full', '2026-12': 'full' }, // Omar
+    'ADM-2026-0003': { '2026-10': 'full', '2026-11': 'full', '2026-12': 'full' }, // Sara
+    'ADM-2026-0004': { '2026-10': 'full', '2026-11': 'full', '2026-12': 'full' }, // Bilal
+    'ADM-2026-0005': { '2026-10': 6000, '2026-11': 6000, '2026-12': 'none' }, // Maryam: partial Oct/Nov, unpaid Dec
+    'ADM-2026-0006': { '2026-10': 'full', '2026-11': 'full', '2026-12': 'full' }, // Hassan
+    'ADM-2026-0007': { '2026-10': 'full', '2026-11': 'full', '2026-12': 'full' }, // Zainab
+    'ADM-2026-0008': { '2026-10': 'full', '2026-11': 'full', '2026-12': 10000 }, // Ali: partial in Dec
+    'ADM-2026-0009': { '2026-10': 'full', '2026-11': 'full', '2026-12': 'none' }, // Hira: unpaid Dec
+    'ADM-2026-0010': { '2026-10': 'full', '2026-11': 'full', '2026-12': 'full' }, // Usman
+    'ADM-2026-0011': { '2026-10': 'full', '2026-11': 'full', '2026-12': 'full' }, // Amina
+    'ADM-2026-0012': { '2026-10': 'none', '2026-11': 'none', '2026-12': 'none' }, // Daniyal: the defaulter
   };
   const enrollments = await prisma.enrollment.findMany({
     where: { academicYearId: yearId, status: 'ACTIVE' },
@@ -987,6 +993,40 @@ async function seedModule4(adminId: string, yearId: string): Promise<void> {
         data: { status: newPaid >= invoice.totalMinor ? 'PAID' : 'PARTIALLY_PAID' },
       });
     }
+  }
+
+  // ── Phase 6 — backfill stale invoice currencies ──────────────────────
+  // Invoices created when the school currency was still the Phase 1
+  // placeholder (USD) keep that stored currency forever, and their stored
+  // receipt PDFs were rendered with "$". Amounts are minor units of the
+  // school's single operating currency, so align the stored currency with
+  // the current settings currency and drop the stale stored receipt PDFs
+  // (the download path regenerates them on demand, now in Rs). Idempotent:
+  // after the first run nothing differs, so nothing is touched.
+  const staleInvoices = await prisma.invoice.findMany({
+    where: { currency: { not: currency } },
+    select: { id: true },
+  });
+  if (staleInvoices.length > 0) {
+    const staleIds = staleInvoices.map((i) => i.id);
+    await prisma.invoice.updateMany({
+      where: { id: { in: staleIds } },
+      data: { currency },
+    });
+    const staleReceipts = await prisma.receipt.findMany({
+      where: { payment: { invoiceId: { in: staleIds } }, pdfFileId: { not: null } },
+      select: { id: true, pdfFileId: true },
+    });
+    const uploadsDir = resolveSeedUploadsDir();
+    for (const receipt of staleReceipts) {
+      const file = await prisma.fileObject.findUnique({ where: { id: receipt.pdfFileId! } });
+      if (file) {
+        await fs.unlink(path.join(uploadsDir, file.storageKey)).catch(() => undefined);
+        await prisma.fileObject.delete({ where: { id: file.id } }).catch(() => undefined);
+      }
+      await prisma.receipt.update({ where: { id: receipt.id }, data: { pdfFileId: null } });
+    }
+    console.log(`  Module 4    : backfilled ${staleInvoices.length} invoice(s) to ${currency}, regenerated ${staleReceipts.length} stored receipt PDF(s)`);
   }
 }
 // ── Module 5 ────────────────────────────────────────────────────────────────

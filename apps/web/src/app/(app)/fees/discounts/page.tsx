@@ -14,6 +14,7 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -344,10 +345,7 @@ export default function DiscountsPage() {
               <Loader2 className="size-6 animate-spin text-muted-foreground" aria-label="Loading discounts" />
             </div>
           ) : discounts.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed py-16 text-center">
-              <p className="font-medium">No discounts yet</p>
-              <p className="text-sm text-muted-foreground">Add a scholarship or fee waiver for a student.</p>
-            </div>
+            <EmptyState title="No discounts yet" description="Add a scholarship or fee waiver for a student." />
           ) : (
             <div className="overflow-x-auto rounded-md border">
               <table className="w-full text-sm">

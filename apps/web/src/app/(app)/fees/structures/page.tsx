@@ -14,6 +14,7 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -351,12 +352,7 @@ export default function FeeStructuresPage() {
               <Loader2 className="size-6 animate-spin text-muted-foreground" aria-label="Loading structures" />
             </div>
           ) : structures.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed py-16 text-center">
-              <p className="font-medium">No fee structures yet</p>
-              <p className="text-sm text-muted-foreground">
-                Create one per class so monthly invoices can be generated.
-              </p>
-            </div>
+            <EmptyState title="No fee structures yet" description="Create one per class so monthly invoices can be generated." />
           ) : (
             <div className="space-y-3">
               {structures.map((s) => (
