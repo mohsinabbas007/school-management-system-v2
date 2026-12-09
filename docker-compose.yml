@@ -1,0 +1,102 @@
+# School Management System — local / single-host deployment (Modules 1–2)
+# Services: postgres, redis, api, web.
+# The worker and reverse proxy from the architecture doc arrive with the
+# modules that need them (bulk imports / PDFs in Modules 2-5).
+#
+# Usage:
+#   cp .env.example .env        # then edit secrets
+#   docker compose up --build
+#   # api:  http://localhost:3001/api/v1  (Swagger: /api/docs)
+#   # web:  http://localhost:3000
+version: "3.9"
+
+x-common-env: &common-env
+  DATABASE_URL: postgresql://sms:${POSTGRES_PASSWORD:-sms_dev_password}@postgres:5432/school_management?schema=public
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-change-me-access-secret-min-32-chars}
+  JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-change-me-refresh-secret-min-32-chars}
+  JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
+  JWT_REFRESH_TTL_SECONDS: ${JWT_REFRESH_TTL_SECONDS:-2592000}
+  REFRESH_COOKIE_NAME: ${REFRESH_COOKIE_NAME:-sms_refresh_token}
+  NODE_ENV: ${NODE_ENV:-production}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: sms-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sms
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sms_dev_password}
+      POSTGRES_DB: school_management
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sms -d school_management"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: sms-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    container_name: sms-api
+    restart: unless-stopped
+    environment:
+      <<: *common-env
+      API_PORT: 3001
+      REDIS_URL: redis://redis:6379
+      # Student documents and import source files live on local disk
+      # (Module 2; S3-compatible storage arrives with the worker).
+      UPLOADS_DIR: /app/uploads
+    ports:
+      - "3001:3001"
+    volumes:
+      - uploads-data:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: >
+      sh -c "npx prisma migrate deploy &&
+             node dist/prisma/seed.js &&
+             node dist/main.js"
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001/api/v1}
+    container_name: sms-web
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001/api/v1}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+volumes:
+  postgres-data:
+  redis-data:
+  uploads-data:

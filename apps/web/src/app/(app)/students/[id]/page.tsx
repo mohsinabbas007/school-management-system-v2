@@ -1,0 +1,847 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  KeyRound,
+  Loader2,
+  Pencil,
+  Plus,
+  ShieldCheck,
+  Trash2,
+  Upload,
+  UserCheck,
+  UserX,
+} from 'lucide-react';
+import {
+  BLOOD_GROUP_LABELS,
+  DOCUMENT_TYPES,
+  DOCUMENT_TYPE_LABELS,
+  GENDER_LABELS,
+  GUARDIAN_RELATIONSHIPS,
+  GUARDIAN_RELATIONSHIP_LABELS,
+  STUDENT_STATUS_LABELS,
+  type DocumentType,
+  type PublicClass,
+  type StudentAttendanceHistory,
+} from '@sms/shared';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { PrintButton } from '@/components/ui/print-button';
+import { api, ApiClient, ApiClientError, type StudentDetail } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth-context';
+import { useSchoolName } from '@/lib/settings-context';
+
+type Notice = { kind: 'success' | 'error'; message: string } | null;
+
+export default function StudentDetailPage() {
+  const params = useParams();
+  const id = params.id as string;
+  const { user } = useAuth();
+  const schoolName = useSchoolName();
+  const [student, setStudent] = useState<StudentDetail | null>(null);
+  const [attendance, setAttendance] = useState<StudentAttendanceHistory | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState<Notice>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [showGuardianForm, setShowGuardianForm] = useState(false);
+  const [showEnrollmentForm, setShowEnrollmentForm] = useState(false);
+
+  const canManage = user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN';
+  const canSeeDocuments = user?.role !== 'TEACHER' && user?.role !== 'ACCOUNTANT';
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      setStudent(await api.getStudent(id));
+      // Attendance for the current month; a failure here (e.g. not enrolled
+      // this year) hides the card instead of failing the whole page.
+      try {
+        setAttendance(await api.getStudentAttendance(id));
+      } catch {
+        setAttendance(null);
+      }
+    } catch (err) {
+      setNotice({
+        kind: 'error',
+        message: err instanceof ApiClientError ? err.message : 'Could not load the student.',
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function handleDeactivate() {
+    if (!student) return;
+    setNotice(null);
+    try {
+      await api.deactivateStudent(student.id);
+      setNotice({ kind: 'success', message: `${student.firstName} ${student.lastName} has been marked as left.` });
+      void load();
+    } catch (err) {
+      setNotice({ kind: 'error', message: err instanceof ApiClientError ? err.message : 'Could not deactivate.' });
+    }
+  }
+
+  async function handleReactivate() {
+    if (!student) return;
+    setNotice(null);
+    try {
+      await api.reactivateStudent(student.id);
+      setNotice({ kind: 'success', message: `${student.firstName} ${student.lastName} is active again.` });
+      void load();
+    } catch (err) {
+      setNotice({ kind: 'error', message: err instanceof ApiClientError ? err.message : 'Could not reactivate.' });
+    }
+  }
+
+  async function handleDelete() {
+    if (!student) return;
+    setNotice(null);
+    try {
+      await api.deleteStudent(student.id);
+      setNotice({ kind: 'success', message: 'Student soft-deleted. The record and its history are kept.' });
+      setConfirmDelete(false);
+      void load();
+    } catch (err) {
+      setNotice({ kind: 'error', message: err instanceof ApiClientError ? err.message : 'Could not delete.' });
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-16" role="status">
+        <Loader2 className="size-6 animate-spin text-muted-foreground" aria-label="Loading student" />
+      </div>
+    );
+  }
+
+  if (!student) {
+    return (
+      <Alert variant="destructive">
+        <AlertTriangle className="size-4" />
+        <AlertDescription>{notice?.message ?? 'Student not found.'}</AlertDescription>
+      </Alert>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Paper header — only visible on the printout. */}
+      <div className="print-only">
+        <h1 className="text-xl font-bold">{schoolName}</h1>
+        <p className="text-sm font-semibold">Student Admission Form</p>
+        <p className="text-sm">
+          {student.firstName} {student.lastName} · Admission No {student.admissionNo} · Printed{' '}
+          {new Date().toLocaleDateString()}
+        </p>
+        <hr className="my-3 border-black" />
+      </div>
+
+      {/* Screen header — hidden on paper (the print header above replaces it). */}
+      <div className="no-print flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-semibold tracking-tight">
+            {student.firstName} {student.lastName}
+          </h2>
+          <p className="text-muted-foreground">
+            {student.admissionNo} · {STUDENT_STATUS_LABELS[student.status]}
+            {student.currentEnrollment &&
+              ` · ${student.currentEnrollment.className} ${student.currentEnrollment.sectionName}`}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <PrintButton label="Print admission form" />
+          {canManage && (
+            <Link href={`/students/${student.id}/edit`}>
+              <Button variant="outline">
+                <Pencil className="size-4" /> Edit
+              </Button>
+            </Link>
+          )}
+          {canManage && student.status === 'ACTIVE' && (
+            <Button variant="outline" onClick={() => void handleDeactivate()}>
+              <UserX className="size-4" /> Mark as left
+            </Button>
+          )}
+          {canManage && student.status !== 'ACTIVE' && (
+            <Button variant="outline" onClick={() => void handleReactivate()}>
+              <UserCheck className="size-4" /> Reactivate
+            </Button>
+          )}
+          {canManage &&
+            (confirmDelete ? (
+              <>
+                <Button variant="destructive" onClick={() => void handleDelete()}>
+                  Confirm delete
+                </Button>
+                <Button variant="ghost" onClick={() => setConfirmDelete(false)}>
+                  Cancel
+                </Button>
+              </>
+            ) : (
+              <Button variant="ghost" onClick={() => setConfirmDelete(true)}>
+                <Trash2 className="size-4" /> Delete
+              </Button>
+            ))}
+        </div>
+      </div>
+
+      {notice && (
+        <Alert variant={notice.kind === 'error' ? 'destructive' : 'success'} className="no-print">
+          {notice.kind === 'error' ? <AlertTriangle className="size-4" /> : <CheckCircle2 className="size-4" />}
+          <AlertDescription>{notice.message}</AlertDescription>
+        </Alert>
+      )}
+
+      <Card className="print-card">
+        <CardHeader>
+          <CardTitle>Profile</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+            <Detail label="Admission number" value={student.admissionNo} />
+            <Detail label="Full name" value={`${student.firstName} ${student.lastName}`} />
+            <Detail label="Date of birth" value={student.dateOfBirth} />
+            <Detail label="Gender" value={GENDER_LABELS[student.gender]} />
+            <Detail label="Blood group" value={student.bloodGroup ? BLOOD_GROUP_LABELS[student.bloodGroup] : '—'} />
+            <Detail label="Admission date" value={student.admissionDate} />
+            <Detail label="Email" value={student.email ?? '—'} />
+            <Detail label="Phone" value={student.phone ?? '—'} />
+            <Detail label="Address" value={student.address ?? '—'} />
+            <Detail
+              label="Current class"
+              value={
+                student.currentEnrollment
+                  ? `${student.currentEnrollment.className} ${student.currentEnrollment.sectionName} (roll no ${student.currentEnrollment.rollNo ?? '—'})`
+                  : 'Not enrolled'
+              }
+            />
+            <Detail label="Status" value={STUDENT_STATUS_LABELS[student.status]} />
+          </dl>
+        </CardContent>
+      </Card>
+
+      {attendance && (
+        <Card className="print-card">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0">
+            <div>
+              <CardTitle>Attendance — this month</CardTitle>
+              <CardDescription>
+                {attendance.from} to {attendance.to} · {attendance.summary.workingDays} working days
+              </CardDescription>
+            </div>
+            <Link href="/attendance/reports" className="no-print">
+              <Button variant="outline" size="sm">
+                Monthly report
+              </Button>
+            </Link>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid grid-cols-3 gap-4 text-sm sm:grid-cols-6">
+              <Detail label="Present" value={String(attendance.summary.present)} />
+              <Detail label="Absent" value={String(attendance.summary.absent)} />
+              <Detail label="Late" value={String(attendance.summary.late)} />
+              <Detail label="Leave" value={String(attendance.summary.leave)} />
+              <Detail label="Unmarked" value={String(attendance.summary.unmarked)} />
+              <Detail label="Attendance" value={`${attendance.summary.percentage.toFixed(1)}%`} />
+            </dl>
+          </CardContent>
+        </Card>
+      )}
+
+      <Card className="print-card">
+        <CardHeader className="flex flex-row items-center justify-between space-y-0">
+          <div>
+            <CardTitle>Guardians</CardTitle>
+            <CardDescription>Primary contact first. Parent logins are created from here.</CardDescription>
+          </div>
+          {canManage && (
+            <Button variant="outline" size="sm" className="no-print" onClick={() => setShowGuardianForm((v) => !v)}>
+              <Plus className="size-4" /> Add guardian
+            </Button>
+          )}
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {student.guardians.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No guardians linked yet.</p>
+          ) : (
+            <div className="space-y-3">
+              {student.guardians.map((g) => (
+                <div key={g.id} className="flex flex-wrap items-start justify-between gap-3 rounded-md border p-3">
+                  <div className="text-sm">
+                    <p className="font-medium">
+                      {g.name}{' '}
+                      <span className="text-muted-foreground">· {GUARDIAN_RELATIONSHIP_LABELS[g.relationship]}</span>
+                      {g.isPrimary && (
+                        <span className="ml-2 rounded-full bg-accent/15 px-2 py-0.5 text-xs font-medium text-accent">
+                          Primary
+                        </span>
+                      )}
+                      {g.hasLogin && (
+                        <span className="ml-2 rounded-full bg-accent/15 px-2 py-0.5 text-xs font-medium text-accent">
+                          Has login
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-muted-foreground">
+                      {[g.phone, g.email, g.occupation].filter(Boolean).join(' · ') || 'No contact details'}
+                    </p>
+                    <p className="text-muted-foreground">{g.canPickup ? 'Allowed to pick up' : 'Not allowed to pick up'}</p>
+                  </div>
+                  {canManage && (
+                    <div className="no-print flex gap-1">
+                      {!g.hasLogin && g.email && (
+                        <CreateLoginButton
+                          studentId={student.id}
+                          guardianId={g.id}
+                          onDone={(message) => {
+                            setNotice({ kind: 'success', message });
+                            void load();
+                          }}
+                          onError={(message) => setNotice({ kind: 'error', message })}
+                        />
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={async () => {
+                          setNotice(null);
+                          try {
+                            await api.unlinkGuardian(student.id, g.id);
+                            setNotice({ kind: 'success', message: `${g.name} unlinked.` });
+                            void load();
+                          } catch (err) {
+                            setNotice({
+                              kind: 'error',
+                              message: err instanceof ApiClientError ? err.message : 'Could not unlink.',
+                            });
+                          }
+                        }}
+                      >
+                        Unlink
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          {canManage && showGuardianForm && (
+            <GuardianForm
+              studentId={student.id}
+              onDone={(message) => {
+                setShowGuardianForm(false);
+                setNotice({ kind: 'success', message });
+                void load();
+              }}
+              onCancel={() => setShowGuardianForm(false)}
+            />
+          )}
+        </CardContent>
+      </Card>
+
+      {canSeeDocuments && (
+        <Card className="print-card">
+          <CardHeader>
+            <CardTitle>Documents</CardTitle>
+            <CardDescription>Birth certificate, transfer certificate, photos and report cards.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {student.documents.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No documents yet.</p>
+            ) : (
+              <div className="overflow-x-auto rounded-md border">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b bg-muted/50 text-left">
+                      <th className="px-4 py-3 font-medium">Type</th>
+                      <th className="px-4 py-3 font-medium">File</th>
+                      <th className="px-4 py-3 font-medium">Verified</th>
+                      <th className="px-4 py-3 text-right font-medium">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {student.documents.map((d) => (
+                      <tr key={d.id} className="border-b last:border-0">
+                        <td className="px-4 py-3 font-medium">{DOCUMENT_TYPE_LABELS[d.type]}</td>
+                        <td className="px-4 py-3">
+                          {d.hasFile ? (
+                            <>
+                              {d.originalName}
+                              <span className="text-muted-foreground">
+                                {' '}
+                                ({d.sizeBytes !== null ? `${Math.round(d.sizeBytes / 1024)} KB` : ''})
+                              </span>
+                            </>
+                          ) : (
+                            <span className="text-muted-foreground">No file attached yet</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          {d.verifiedAt ? (
+                            <span className="inline-flex items-center gap-1 text-accent">
+                              <ShieldCheck className="size-4" /> {d.verifiedByName ?? 'Verified'}
+                            </span>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="no-print flex justify-end gap-1">
+                            {d.hasFile && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={async () => {
+                                  try {
+                                    ApiClient.saveFile(await api.downloadDocument(student.id, d.id));
+                                  } catch (err) {
+                                    setNotice({
+                                      kind: 'error',
+                                      message: err instanceof ApiClientError ? err.message : 'Could not download.',
+                                    });
+                                  }
+                                }}
+                              >
+                                <Download className="size-4" /> Download
+                              </Button>
+                            )}
+                            {canManage && !d.verifiedAt && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={async () => {
+                                  try {
+                                    await api.verifyDocument(student.id, d.id);
+                                    setNotice({ kind: 'success', message: 'Document verified.' });
+                                    void load();
+                                  } catch (err) {
+                                    setNotice({
+                                      kind: 'error',
+                                      message: err instanceof ApiClientError ? err.message : 'Could not verify.',
+                                    });
+                                  }
+                                }}
+                              >
+                                Verify
+                              </Button>
+                            )}
+                            {canManage && !d.verifiedAt && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={async () => {
+                                  try {
+                                    await api.deleteDocument(student.id, d.id);
+                                    setNotice({ kind: 'success', message: 'Document deleted.' });
+                                    void load();
+                                  } catch (err) {
+                                    setNotice({
+                                      kind: 'error',
+                                      message: err instanceof ApiClientError ? err.message : 'Could not delete.',
+                                    });
+                                  }
+                                }}
+                              >
+                                Delete
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {canManage && (
+              <DocumentUploadForm
+                studentId={student.id}
+                onDone={() => {
+                  setNotice({ kind: 'success', message: 'Document uploaded.' });
+                  void load();
+                }}
+                onError={(message) => setNotice({ kind: 'error', message })}
+              />
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      <Card className="print-card">
+        <CardHeader className="flex flex-row items-center justify-between space-y-0">
+          <div>
+            <CardTitle>Enrolment history</CardTitle>
+            <CardDescription>One enrolment per academic year — promotion never rewrites a past year.</CardDescription>
+          </div>
+          {canManage && (
+            <Button variant="outline" size="sm" className="no-print" onClick={() => setShowEnrollmentForm((v) => !v)}>
+              <Plus className="size-4" /> Add enrolment
+            </Button>
+          )}
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {student.enrollments.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No enrolments yet.</p>
+          ) : (
+            <div className="overflow-x-auto rounded-md border">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b bg-muted/50 text-left">
+                    <th className="px-4 py-3 font-medium">Academic year</th>
+                    <th className="px-4 py-3 font-medium">Class</th>
+                    <th className="px-4 py-3 font-medium">Section</th>
+                    <th className="px-4 py-3 font-medium">Roll no</th>
+                    <th className="px-4 py-3 font-medium">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {student.enrollments.map((e) => (
+                    <tr key={e.id} className="border-b last:border-0">
+                      <td className="px-4 py-3 font-medium">{e.academicYearName}</td>
+                      <td className="px-4 py-3">{e.className}</td>
+                      <td className="px-4 py-3">{e.sectionName}</td>
+                      <td className="px-4 py-3">{e.rollNo ?? '—'}</td>
+                      <td className="px-4 py-3">{e.status}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {canManage && showEnrollmentForm && (
+            <EnrollmentForm
+              studentId={student.id}
+              onDone={() => {
+                setShowEnrollmentForm(false);
+                setNotice({ kind: 'success', message: 'Enrolment added.' });
+                void load();
+              }}
+              onCancel={() => setShowEnrollmentForm(false)}
+            />
+          )}
+        </CardContent>
+      </Card>
+
+      <div className="no-print">
+        <Link href="/students" className="text-sm text-accent hover:underline">
+          ← Back to students
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="font-medium">{value}</dd>
+    </div>
+  );
+}
+
+function CreateLoginButton({
+  studentId,
+  guardianId,
+  onDone,
+  onError,
+}: {
+  studentId: string;
+  guardianId: string;
+  onDone: (message: string) => void;
+  onError: (message: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          const result = await api.createGuardianLogin(studentId, guardianId);
+          onDone(
+            result.temporaryPassword
+              ? `Login created for ${result.email}. Temporary password (shown once): ${result.temporaryPassword}`
+              : `Guardian linked to an existing login for ${result.email}.`,
+          );
+        } catch (err) {
+          onError(err instanceof ApiClientError ? err.message : 'Could not create the login.');
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <KeyRound className="size-4" /> Create login
+    </Button>
+  );
+}
+
+function GuardianForm({
+  studentId,
+  onDone,
+  onCancel,
+}: {
+  studentId: string;
+  onDone: (message: string) => void;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState('');
+  const [relationship, setRelationship] = useState('FATHER');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [isPrimary, setIsPrimary] = useState(false);
+  const [createLogin, setCreateLogin] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      const result = await api.addGuardian(studentId, {
+        name: name.trim(),
+        relationship: relationship as (typeof GUARDIAN_RELATIONSHIPS)[number],
+        phone: phone.trim() || undefined,
+        email: email.trim() || undefined,
+        isPrimary,
+        createLogin,
+      });
+      onDone(
+        result.temporaryPassword
+          ? `Guardian ${result.guardian.name} added. Temporary password (shown once): ${result.temporaryPassword}`
+          : `Guardian ${result.guardian.name} added.`,
+      );
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Could not add the guardian.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="no-print grid gap-4 rounded-md border p-4 sm:grid-cols-2" noValidate>
+      {error && (
+        <Alert variant="destructive" className="sm:col-span-2">
+          <AlertTriangle className="size-4" />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      <div className="space-y-2">
+        <Label htmlFor="guardian-name">Name</Label>
+        <Input id="guardian-name" value={name} onChange={(e) => setName(e.target.value)} required />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="guardian-relationship">Relationship</Label>
+        <select
+          id="guardian-relationship"
+          className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+          value={relationship}
+          onChange={(e) => setRelationship(e.target.value)}
+        >
+          {GUARDIAN_RELATIONSHIPS.map((r) => (
+            <option key={r} value={r}>
+              {GUARDIAN_RELATIONSHIP_LABELS[r]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="guardian-phone">Phone (optional)</Label>
+        <Input id="guardian-phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="guardian-email">Email (optional)</Label>
+        <Input id="guardian-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+      </div>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={isPrimary} onChange={(e) => setIsPrimary(e.target.checked)} className="size-4" />
+        Primary contact
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={createLogin}
+          onChange={(e) => setCreateLogin(e.target.checked)}
+          className="size-4"
+        />
+        Create a parent login (needs an email)
+      </label>
+      <div className="flex gap-2 sm:col-span-2">
+        <Button type="submit" disabled={busy || !name.trim()}>
+          {busy && <Loader2 className="size-4 animate-spin" />} Add guardian
+        </Button>
+        <Button type="button" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function DocumentUploadForm({
+  studentId,
+  onDone,
+  onError,
+}: {
+  studentId: string;
+  onDone: () => void;
+  onError: (message: string) => void;
+}) {
+  const [type, setType] = useState<DocumentType>('BIRTH_CERT');
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!file) return;
+    setBusy(true);
+    try {
+      await api.uploadDocument(studentId, type, file);
+      setFile(null);
+      onDone();
+    } catch (err) {
+      onError(err instanceof ApiClientError ? err.message : 'Could not upload the document.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="no-print flex flex-wrap items-end gap-3 rounded-md border p-4">
+      <div className="space-y-2">
+        <Label htmlFor="doc-type">Document type</Label>
+        <select
+          id="doc-type"
+          className="flex h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+          value={type}
+          onChange={(e) => setType(e.target.value as DocumentType)}
+        >
+          {DOCUMENT_TYPES.map((t) => (
+            <option key={t} value={t}>
+              {DOCUMENT_TYPE_LABELS[t]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="doc-file">File (JPG, PNG, WebP, PDF, Word or text, max 10 MB)</Label>
+        <Input
+          id="doc-file"
+          type="file"
+          accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.txt"
+          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+        />
+      </div>
+      <Button type="submit" disabled={busy || !file}>
+        {busy ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />} Upload
+      </Button>
+    </form>
+  );
+}
+
+function EnrollmentForm({
+  studentId,
+  onDone,
+  onCancel,
+}: {
+  studentId: string;
+  onDone: () => void;
+  onCancel: () => void;
+}) {
+  const [classes, setClasses] = useState<PublicClass[]>([]);
+  const [classId, setClassId] = useState('');
+  const [sectionId, setSectionId] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const selectedClass = classes.find((c) => c.id === classId);
+
+  useEffect(() => {
+    api.listClasses().then(setClasses).catch(() => undefined);
+  }, []);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      await api.addEnrollment(studentId, { classId, sectionId });
+      onDone();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Could not add the enrolment.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="no-print grid gap-4 rounded-md border p-4 sm:grid-cols-2" noValidate>
+      {error && (
+        <Alert variant="destructive" className="sm:col-span-2">
+          <AlertTriangle className="size-4" />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      <div className="space-y-2">
+        <Label htmlFor="enr-class">Class</Label>
+        <select
+          id="enr-class"
+          className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+          value={classId}
+          onChange={(e) => { setClassId(e.target.value); setSectionId(''); }}
+        >
+          <option value="" disabled>
+            Choose a class…
+          </option>
+          {classes.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="enr-section">Section</Label>
+        <select
+          id="enr-section"
+          className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+          value={sectionId}
+          disabled={!classId}
+          onChange={(e) => setSectionId(e.target.value)}
+        >
+          <option value="" disabled>
+            Choose a section…
+          </option>
+          {(selectedClass?.sections ?? []).map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="flex gap-2 sm:col-span-2">
+        <Button type="submit" disabled={busy || !classId || !sectionId}>
+          {busy && <Loader2 className="size-4 animate-spin" />} Add enrolment
+        </Button>
+        <Button type="button" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}

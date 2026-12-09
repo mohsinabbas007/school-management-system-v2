@@ -1,0 +1,1 @@
+{"dependencies":{"zod":"^3.23.8"},"devDependencies":{"typescript":"^5.6.3"},"exports":{".":{"default":"./dist/index.js","types":"./dist/index.d.ts"}},"main":"dist/index.js","name":"@sms/shared","private":true,"scripts":{"build":"tsc -p tsconfig.json","typecheck":"tsc --noEmit"},"types":"dist/index.d.ts","version":"1.0.0"}

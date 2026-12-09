@@ -1,0 +1,2147 @@
+// ── School Management System — Prisma schema ─────────────────────────────────
+// Module 1 (Authentication & users) covers the IDENTITY and ORGANISATION
+// domains plus AuditLog. Module 2 adds the STUDENTS domain (students,
+// guardians, classes, sections, subjects, enrolments, documents, imports).
+// Module 3 adds the ATTENDANCE domain (student attendance, school days).
+// Module 4 adds the FEES domain (fee structures, discounts, late fines,
+// invoices, payments, receipts).
+// Module 5 adds the RESULTS domain (exams, marks, results, promotion).
+// Module 6 adds the STAFF & PAYROLL domain (teacher profiles, staff
+// attendance, leave, salary structures, advances, payroll runs, payslips).
+// Module 7 adds the EXPENSES domain (categories, vendors, expenses,
+// receipts, monthly/yearly reports).
+// The remaining domains (inventory, syllabus, tests) are added
+// by later modules, one migration per module, per the architecture
+// document.
+//
+// Conventions (architecture §5): UUID ids, createdAt/updatedAt/createdById on
+// every table, soft delete via deletedAt, money as integer minor units,
+// enums in the database, no hard delete of financial/academic records.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── Identity ─────────────────────────────────────────────────────────────────
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  ACCOUNTANT
+  TEACHER
+  STUDENT
+  PARENT
+}
+
+model User {
+  id                 String    @id @default(uuid()) @db.Uuid
+  email              String    @unique @db.Citext
+  phone              String?
+  passwordHash       String
+  role               Role
+  firstName          String
+  lastName           String
+  isActive           Boolean   @default(true)
+  /// Set on first login for imported accounts; user must change password.
+  mustChangePassword Boolean   @default(false)
+  lastLoginAt        DateTime?
+  deletedAt          DateTime?
+  deletedById        String?   @db.Uuid
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  createdById        String?   @db.Uuid
+
+  refreshTokens  RefreshToken[]
+  passwordResets PasswordResetToken[]
+  auditLogs      AuditLog[]           @relation("AuditActor")
+
+  // Module 2 — Students.
+  student                 Student?
+  guardians               Guardian[]
+  classTeacherSections    Section[]           @relation("ClassTeacher")
+  taughtSubjects          ClassSubject[]      @relation("SubjectTeacher")
+  // Module 3 — Attendance.
+  markedAttendances       StudentAttendance[] @relation("AttendanceMarker")
+  verifiedDocuments       StudentDocument[]   @relation("DocumentVerifier")
+  uploadedFiles           FileObject[]        @relation("FileUploader")
+  // Module 4 — Fees.
+  approvedDiscounts       Discount[]          @relation("DiscountApprover")
+  receivedPayments        Payment[]           @relation("PaymentReceiver")
+  // Module 5 — Results & Promotion.
+  enteredMarks            Mark[]              @relation("MarkEnterer")
+  promotionRuns           PromotionRun[]      @relation("PromotionRunCreator")
+  promotionDecisions      PromotionDecision[] @relation("PromotionDecider")
+  // Module 6 — Teachers & Salaries.
+  staffProfile            StaffProfile?
+  markedStaffAttendance   StaffAttendance[]   @relation("StaffAttendanceMarker")
+  decidedLeaves           LeaveRequest[]      @relation("LeaveDecider")
+  receivedPayrollPayments PayrollPayment[]    @relation("PayrollPaymentReceiver")
+  approvedPayrollRuns     PayrollRun[]        @relation("PayrollRunApprover")
+  // Module 7 — Expenses.
+  approvedExpenses        Expense[]           @relation("ExpenseApprover")
+  paidExpenses            Expense[]           @relation("ExpensePayer")
+  // Module 9 — Syllabus.
+  completedSyllabusTopics SyllabusTopic[]     @relation("TopicCompleter")
+  // Module 10 — Online Tests.
+  publishedOnlineTests    OnlineTest[]        @relation("TestPublisher")
+  closedOnlineTests       OnlineTest[]        @relation("TestCloser")
+  markedTestAnswers       OnlineTestAnswer[]  @relation("AnswerMarker")
+
+  @@index([role])
+  @@index([isActive])
+  @@map("users")
+}
+
+/// Rotating refresh tokens. Only the SHA-256 hash is stored (tokens are
+/// high-entropy random values; Argon2 is used for passwords, not tokens).
+/// A family groups all tokens issued from one login; presenting an already
+/// rotated token revokes the whole family (reuse detection).
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash    String    @unique
+  familyId     String    @db.Uuid
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?   @db.Uuid
+  createdAt    DateTime  @default(now())
+  /// IP / user-agent recorded at issue time for reuse-detection forensics.
+  ipAddress    String?
+  userAgent    String?
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+/// Single-use password-reset tokens. Only the hash is stored.
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+// ── Organisation ─────────────────────────────────────────────────────────────
+
+enum AcademicYearStatus {
+  PLANNED
+  ACTIVE
+  CLOSED
+}
+
+model AcademicYear {
+  id          String             @id @default(uuid()) @db.Uuid
+  name        String             @unique // e.g. "2026-27"
+  startDate   DateTime           @db.Date
+  endDate     DateTime           @db.Date
+  isCurrent   Boolean            @default(false)
+  status      AcademicYearStatus @default(PLANNED)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  createdById String?            @db.Uuid
+
+  terms Term[]
+
+  // Module 2 — Students.
+  classes           Class[]
+  enrollments       Enrollment[]
+  importBatches     ImportBatch[]
+  // Module 3 — Attendance.
+  schoolDays        SchoolDay[]
+  // Module 4 — Fees.
+  feeStructures     FeeStructure[]
+  // Module 5 — Results & Promotion.
+  exams             Exam[]
+  promotionRules    PromotionRule[]
+  promotionRunsFrom PromotionRun[]  @relation("PromotionFromYear")
+  promotionRunsTo   PromotionRun[]  @relation("PromotionToYear")
+  // Module 6 — Teachers & Salaries.
+  payrollRuns       PayrollRun[]
+  // Module 8 — Inventory (books & uniforms).
+  inventorySales    InventorySale[]
+  // Module 10 — Online Tests.
+  onlineTests       OnlineTest[]
+
+  @@map("academic_years")
+}
+
+model Term {
+  id             String       @id @default(uuid()) @db.Uuid
+  academicYearId String       @db.Uuid
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  name           String
+  sequence       Int
+  startDate      DateTime     @db.Date
+  endDate        DateTime     @db.Date
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  createdById    String?      @db.Uuid
+
+  // Module 5 — Results & Promotion.
+  exams Exam[]
+
+  // Module 9 — Syllabus.
+  syllabi Syllabus[]
+
+  // Module 10 — Online Tests.
+  onlineTests OnlineTest[]
+
+  @@unique([academicYearId, sequence])
+  @@unique([academicYearId, name])
+  @@map("terms")
+}
+
+model GradingScale {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?  @db.Uuid
+
+  bands GradeBand[]
+
+  @@map("grading_scales")
+}
+
+model GradeBand {
+  id             String       @id @default(uuid()) @db.Uuid
+  gradingScaleId String       @db.Uuid
+  gradingScale   GradingScale @relation(fields: [gradingScaleId], references: [id], onDelete: Cascade)
+  minPercent     Decimal      @db.Decimal(5, 2)
+  maxPercent     Decimal      @db.Decimal(5, 2)
+  grade          String
+  point          Decimal      @db.Decimal(3, 2)
+  remark         String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([gradingScaleId, grade])
+  @@map("grade_bands")
+}
+
+/// Single-row table: school profile, branding, locale and defaults.
+/// All branding and locale behaviour reads from this row — nothing is
+/// hard-coded. The school name stays "[School Name]" until configured.
+model SchoolSettings {
+  id             String   @id @default(uuid()) @db.Uuid
+  schoolName     String   @default("[School Name]")
+  logoFileId     String?  @db.Uuid
+  currency       String   @default("USD") @db.Char(3)
+  dateFormat     String   @default("DD/MM/YYYY")
+  timezone       String   @default("Asia/Riyadh")
+  academicYearId String?  @db.Uuid
+  gradingScaleId String?  @db.Uuid
+  receiptFooter  String?
+  invoiceDueDays Int      @default(14)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  updatedById    String?  @db.Uuid
+
+  @@map("school_settings")
+}
+
+// ── Audit ────────────────────────────────────────────────────────────────────
+
+/// Append-only. No update or delete path exists in the API.
+/// Mandatory for fees, marks, salaries and attendance (later modules);
+/// Module 1 logs authentication and user-administration events.
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String?
+  before     Json?
+  after      Json?
+  reason     String?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([actorId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ── Academic structure (Module 2) ───────────────────────────────────────────
+// Classes belong to one academic year (architecture §6): a new year gets new
+// class rows, so last year's structure is never overwritten.
+
+model Class {
+  id             String       @id @default(uuid()) @db.Uuid
+  academicYearId String       @db.Uuid
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  name           String // e.g. "Grade 1"
+  level          Int // numeric order; drives promotion order and fee structures
+  deletedAt      DateTime?
+  deletedById    String?      @db.Uuid
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  createdById    String?      @db.Uuid
+
+  sections           Section[]
+  enrollments        Enrollment[]
+  classSubjects      ClassSubject[]
+  // Module 4 — Fees.
+  feeStructures      FeeStructure[]
+  // Module 5 — Results & Promotion.
+  promotionRules     PromotionRule[]
+  promotionRunsFrom  PromotionRun[]      @relation("PromotionFromClass")
+  promotionRunsTo    PromotionRun[]      @relation("PromotionToClass")
+  promotionDecisions PromotionDecision[] @relation("PromotionDecisionToClass")
+  // Module 9 — Syllabus.
+  syllabi            Syllabus[]
+  // Module 10 — Online Tests.
+  questions          OnlineQuestion[]
+  onlineTests        OnlineTest[]
+
+  @@unique([academicYearId, name])
+  @@index([academicYearId])
+  @@map("classes")
+}
+
+model Section {
+  id             String    @id @default(uuid()) @db.Uuid
+  classId        String    @db.Uuid
+  class          Class     @relation(fields: [classId], references: [id], onDelete: Cascade)
+  name           String // e.g. "A"
+  capacity       Int       @default(30)
+  /// Class teacher (a User with role TEACHER). Capacity is a soft warning
+  /// on enrolment, not a hard block (architecture §6).
+  classTeacherId String?   @db.Uuid
+  classTeacher   User?     @relation("ClassTeacher", fields: [classTeacherId], references: [id], onDelete: SetNull)
+  deletedAt      DateTime?
+  deletedById    String?   @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  createdById    String?   @db.Uuid
+
+  enrollments Enrollment[]
+
+  @@unique([classId, name])
+  @@map("sections")
+}
+
+model Subject {
+  id          String    @id @default(uuid()) @db.Uuid
+  name        String
+  code        String    @unique // e.g. "ENG"
+  isCore      Boolean   @default(true)
+  deletedAt   DateTime?
+  deletedById String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  createdById String?   @db.Uuid
+
+  classSubjects ClassSubject[]
+
+  // Module 5 — Results & Promotion.
+  examSubjects ExamSubject[]
+
+  // Module 9 — Syllabus.
+  syllabi Syllabus[]
+
+  // Module 10 — Online Tests.
+  questions   OnlineQuestion[]
+  onlineTests OnlineTest[]
+
+  @@map("subjects")
+}
+
+/// Which subjects a class takes, who teaches them, and their mark scheme
+/// (maxMarks / passMarks are used by the results module; Module 2 seeds the
+/// defaults 100 / 40 and lets Admins change them).
+model ClassSubject {
+  classId     String   @db.Uuid
+  class       Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  subjectId   String   @db.Uuid
+  subject     Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  teacherId   String?  @db.Uuid
+  teacher     User?    @relation("SubjectTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
+  maxMarks    Int      @default(100)
+  passMarks   Int      @default(40)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?  @db.Uuid
+
+  // Module 5 — Results & Promotion.
+  marks Mark[]
+
+  @@id([classId, subjectId])
+  @@map("class_subjects")
+}
+
+// ── Attendance (Module 3) ───────────────────────────────────────────────────
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  LEAVE
+}
+
+/// One row per student per day (architecture §7). The row hangs off the
+/// enrolment, so a student's attendance history survives promotion.
+/// Corrections are updates to the row, never deletes — the original is
+/// preserved in the audit log (with a reason) at correction time.
+model StudentAttendance {
+  id           String           @id @default(uuid()) @db.Uuid
+  enrollmentId String           @db.Uuid
+  enrollment   Enrollment       @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  date         DateTime         @db.Date
+  status       AttendanceStatus
+  markedById   String?          @db.Uuid
+  markedBy     User?            @relation("AttendanceMarker", fields: [markedById], references: [id], onDelete: SetNull)
+  note         String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  createdById  String?          @db.Uuid
+
+  @@unique([enrollmentId, date])
+  @@index([date])
+  @@map("student_attendance")
+}
+
+/// School calendar (architecture §7): one row per date in an academic
+/// year. Seeded as Mon–Fri working days; holidays are set by an Admin
+/// (a non-working day never counts towards attendance percentages).
+model SchoolDay {
+  date           DateTime     @id @db.Date
+  academicYearId String       @db.Uuid
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  isWorkingDay   Boolean      @default(true)
+  note           String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  createdById    String?      @db.Uuid
+
+  @@index([academicYearId])
+  @@map("school_days")
+}
+
+// ── Students (Module 2) ─────────────────────────────────────────────────────
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum BloodGroup {
+  A_POS
+  A_NEG
+  B_POS
+  B_NEG
+  AB_POS
+  AB_NEG
+  O_POS
+  O_NEG
+}
+
+enum StudentStatus {
+  ACTIVE
+  LEFT
+  GRADUATED
+  SUSPENDED
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  PROMOTED
+  REPEATED
+  LEFT
+}
+
+/// The person record. Class membership is never stored here — it lives on
+/// Enrollment, so history survives promotion (architecture §7).
+model Student {
+  id            String        @id @default(uuid()) @db.Uuid
+  /// Login identity (role STUDENT), from secondary level — nullable.
+  userId        String?       @unique @db.Uuid
+  user          User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  admissionNo   String        @unique // sequential per academic year: ADM-2026-0001
+  firstName     String
+  lastName      String
+  dateOfBirth   DateTime      @db.Date
+  gender        Gender
+  bloodGroup    BloodGroup?
+  email         String?
+  phone         String?
+  address       String?
+  photoFileId   String?       @db.Uuid
+  photoFile     FileObject?   @relation("StudentPhoto", fields: [photoFileId], references: [id], onDelete: SetNull)
+  admissionDate DateTime      @db.Date
+  status        StudentStatus @default(ACTIVE)
+  deletedAt     DateTime?
+  deletedById   String?       @db.Uuid
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  createdById   String?       @db.Uuid
+
+  guardians          StudentGuardian[]
+  enrollments        Enrollment[]
+  documents          StudentDocument[]
+  // Module 4 — Fees.
+  discounts          Discount[]
+  // Module 5 — Results & Promotion.
+  promotionDecisions PromotionDecision[]
+  // Module 8 — Inventory (books & uniforms).
+  inventorySales     InventorySale[]
+  inventoryCharges   InventoryCharge[]
+  stockMovements     StockMovement[]
+  // Module 10 — Online Tests.
+  testAttempts       OnlineTestAttempt[]
+
+  @@index([status])
+  @@map("students")
+}
+
+enum GuardianRelationship {
+  FATHER
+  MOTHER
+  GUARDIAN
+  SIBLING
+  OTHER
+}
+
+/// A guardian may have no login (userId null); one login per guardian when
+/// a login exists (architecture §18 default). One Guardian row per person —
+/// the same guardian can be linked to several children.
+model Guardian {
+  id           String               @id @default(uuid()) @db.Uuid
+  userId       String?              @unique @db.Uuid
+  user         User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  name         String
+  relationship GuardianRelationship
+  phone        String?
+  email        String?
+  occupation   String?
+  address      String?
+  deletedAt    DateTime?
+  deletedById  String?              @db.Uuid
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  createdById  String?              @db.Uuid
+
+  students StudentGuardian[]
+
+  @@index([email])
+  @@map("guardians")
+}
+
+model StudentGuardian {
+  studentId   String   @db.Uuid
+  student     Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  guardianId  String   @db.Uuid
+  guardian    Guardian @relation(fields: [guardianId], references: [id], onDelete: Cascade)
+  isPrimary   Boolean  @default(false)
+  canPickup   Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?  @db.Uuid
+
+  @@id([studentId, guardianId])
+  @@map("student_guardians")
+}
+
+/// One row per student per academic year. Promotion creates the next year's
+/// row and links back — the full academic history is this chain, and a past
+/// year is never overwritten (architecture §5, §7).
+model Enrollment {
+  id                   String              @id @default(uuid()) @db.Uuid
+  studentId            String              @db.Uuid
+  student              Student             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  academicYearId       String              @db.Uuid
+  academicYear         AcademicYear        @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  classId              String              @db.Uuid
+  class                Class               @relation(fields: [classId], references: [id], onDelete: Restrict)
+  sectionId            String              @db.Uuid
+  section              Section             @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  rollNo               Int?
+  status               EnrollmentStatus    @default(ACTIVE)
+  previousEnrollmentId String?             @unique @db.Uuid
+  previousEnrollment   Enrollment?         @relation("EnrollmentHistory", fields: [previousEnrollmentId], references: [id], onDelete: SetNull)
+  nextEnrollment       Enrollment?         @relation("EnrollmentHistory")
+  // Module 3 — Attendance.
+  attendances          StudentAttendance[]
+  // Module 4 — Fees.
+  invoices             Invoice[]
+  // Module 5 — Results & Promotion.
+  marks                Mark[]
+  results              Result[]
+  promotionDecisions   PromotionDecision[]
+  // Module 8 — Inventory (books & uniforms).
+  inventorySales       InventorySale[]
+  inventoryCharges     InventoryCharge[]
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+  createdById          String?             @db.Uuid
+
+  @@unique([studentId, academicYearId])
+  @@unique([academicYearId, classId, sectionId, rollNo])
+  @@index([classId, sectionId])
+  @@map("enrollments")
+}
+
+enum DocumentType {
+  BIRTH_CERT
+  TRANSFER_CERT
+  PHOTO
+  REPORT_CARD
+  OTHER
+}
+
+/// Metadata for every upload; bytes live on disk under UPLOADS_DIR in
+/// Module 2 (S3-compatible storage arrives with the worker, per the
+/// architecture's file-storage note).
+model FileObject {
+  id           String   @id @default(uuid()) @db.Uuid
+  storageKey   String   @unique // relative path under UPLOADS_DIR
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  uploadedById String?  @db.Uuid
+  uploadedBy   User?    @relation("FileUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+
+  studentDocuments    StudentDocument[]
+  studentPhotos       Student[]            @relation("StudentPhoto")
+  importBatches       ImportBatch[]
+  // Module 4 — Fees (generated receipt PDFs).
+  receipts            Receipt[]
+  // Module 5 — Results & Promotion (generated report-card PDFs).
+  reportCards         Result[]             @relation("ReportCardPdf")
+  // Module 6 — Teachers & Salaries (generated salary-slip PDFs).
+  payslips            Payslip[]            @relation("PayslipPdf")
+  // Module 7 — Expenses (uploaded expense receipts).
+  expenseReceipts     Expense[]            @relation("ExpenseReceipt")
+  // Module 9 — Syllabus (uploaded syllabus attachments).
+  syllabusAttachments SyllabusAttachment[]
+
+  @@map("file_objects")
+}
+
+/// Documents are never deleted once verified; they are superseded.
+/// fileId is nullable so a required document can be registered before its
+/// file arrives — download requires a file to be attached.
+model StudentDocument {
+  id           String       @id @default(uuid()) @db.Uuid
+  studentId    String       @db.Uuid
+  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  type         DocumentType
+  fileId       String?      @db.Uuid
+  file         FileObject?  @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  verifiedById String?      @db.Uuid
+  verifiedBy   User?        @relation("DocumentVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+  verifiedAt   DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  createdById  String?      @db.Uuid
+
+  @@index([studentId])
+  @@map("student_documents")
+}
+
+enum ImportStatus {
+  COMPLETED
+  PARTIAL
+  FAILED
+}
+
+/// Bulk import is two-phase (architecture §7): a dry run validates and
+/// reports, then the commit imports the valid rows and records the failed
+/// ones here. Valid rows are committed (partial import); a failed file
+/// commits nothing only when every row fails validation.
+model ImportBatch {
+  id             String       @id @default(uuid()) @db.Uuid
+  fileId         String?      @db.Uuid
+  file           FileObject?  @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  academicYearId String       @db.Uuid
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  totalRows      Int
+  validRows      Int
+  errorRows      Int
+  status         ImportStatus
+  errors         Json? // [{ row: number, errors: string[] }]
+  createdAt      DateTime     @default(now())
+  createdById    String?      @db.Uuid
+
+  @@index([academicYearId])
+  @@map("import_batches")
+}
+
+// ── Fees (Module 4) ────────────────────────────────────────────────────────
+// Money is integer minor units throughout (architecture §5). Invoice totals
+// are stored but always recomputed from line items in the same transaction
+// that changes them; balances are DERIVED (total − posted payments) and
+// never stored. Financial records are never hard-deleted: invoices and
+// payments are voided, structures/discounts/rules are soft-deleted, and
+// every create/update/void/payment is audit-logged.
+
+enum BillingCycle {
+  MONTHLY
+  TERM
+  ANNUAL
+}
+
+enum DiscountType {
+  PERCENT
+  FIXED
+}
+
+enum LateFineType {
+  PERCENT
+  FIXED
+  PER_DAY
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  VOID
+}
+
+enum InvoiceItemSourceType {
+  FEE
+  FINE
+  INVENTORY
+  DISCOUNT
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  BANK
+  ONLINE
+}
+
+enum PaymentStatus {
+  POSTED
+  VOID
+}
+
+/// One fee structure per class per academic year. Components are the line
+/// items copied onto each generated invoice, so editing a structure never
+/// rewrites an issued invoice.
+model FeeStructure {
+  id             String       @id @default(uuid()) @db.Uuid
+  academicYearId String       @db.Uuid
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  classId        String       @db.Uuid
+  class          Class        @relation(fields: [classId], references: [id], onDelete: Restrict)
+  name           String
+  billingCycle   BillingCycle @default(MONTHLY)
+  deletedAt      DateTime?
+  deletedById    String?      @db.Uuid
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  createdById    String?      @db.Uuid
+
+  components FeeComponent[]
+  invoices   Invoice[]
+
+  // One active structure per class per year. deletedAt is part of the key
+  // so a deleted structure never blocks creating its replacement; two
+  // active rows (deletedAt NULL) can never exist for the same class/year.
+  @@unique([academicYearId, classId, deletedAt])
+  @@index([academicYearId, classId])
+  @@map("fee_structures")
+}
+
+model FeeComponent {
+  id             String       @id @default(uuid()) @db.Uuid
+  feeStructureId String       @db.Uuid
+  feeStructure   FeeStructure @relation(fields: [feeStructureId], references: [id], onDelete: Cascade)
+  name           String // e.g. "Tuition", "Transport", "Exam fee"
+  amountMinor    Int
+  /// Optional components are NOT copied onto generated invoices; they are
+  /// added to individual invoices by hand (or by Module 8 inventory).
+  isOptional     Boolean      @default(false)
+  sortOrder      Int          @default(0)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  createdById    String?      @db.Uuid
+
+  @@index([feeStructureId])
+  @@map("fee_components")
+}
+
+/// A discount or scholarship for one student. Applied at invoice
+/// generation, in creation order, against the running subtotal — never
+/// against fines (discounts reduce the invoice BEFORE fines are computed).
+model Discount {
+  id           String       @id @default(uuid()) @db.Uuid
+  studentId    String       @db.Uuid
+  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  type         DiscountType
+  /// PERCENT: 1–100. FIXED: amount in minor units.
+  value        Int
+  reason       String
+  validFrom    DateTime     @db.Date
+  validTo      DateTime     @db.Date
+  approvedById String?      @db.Uuid
+  approvedBy   User?        @relation("DiscountApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  deletedAt    DateTime?
+  deletedById  String?      @db.Uuid
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  createdById  String?      @db.Uuid
+
+  @@index([studentId])
+  @@map("discounts")
+}
+
+/// At most one rule is active at a time (enforced in the service). The
+/// active rule's fine is materialised as a FINE line item on an overdue
+/// invoice by apply-late-fines (or when a payment is recorded on that
+/// invoice), never by a background job the school cannot see.
+model LateFineRule {
+  id          String       @id @default(uuid()) @db.Uuid
+  type        LateFineType
+  /// PERCENT: 1–100 of the invoice subtotal (fees − discounts).
+  /// FIXED: flat amount in minor units. PER_DAY: amount per overdue day.
+  value       Int
+  graceDays   Int          @default(0)
+  /// Cap on the total fine for one invoice; null means uncapped.
+  maxMinor    Int?
+  isActive    Boolean      @default(false)
+  deletedAt   DateTime?
+  deletedById String?      @db.Uuid
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  createdById String?      @db.Uuid
+
+  @@map("late_fine_rules")
+}
+
+/// Monthly invoice, one per student per period. `status` is the
+/// payment-driven state (ISSUED / PARTIALLY_PAID / PAID / VOID); OVERDUE is
+/// derived at read time (past due date with an outstanding balance), so an
+/// invoice is never stale because a nightly job did not run. DRAFT is
+/// reserved for a future manual-draft flow; generation issues directly.
+model Invoice {
+  id             String        @id @default(uuid()) @db.Uuid
+  invoiceNo      String        @unique // sequential per academic year: INV-2026-0001
+  enrollmentId   String        @db.Uuid
+  enrollment     Enrollment    @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  feeStructureId String        @db.Uuid
+  feeStructure   FeeStructure  @relation(fields: [feeStructureId], references: [id], onDelete: Restrict)
+  /// Billing month, "YYYY-MM" (e.g. "2026-12").
+  periodLabel    String
+  issueDate      DateTime      @db.Date
+  dueDate        DateTime      @db.Date
+  status         InvoiceStatus @default(ISSUED)
+  /// Sum of line items; recomputed in the same transaction as any line
+  /// change. The balance is derived (totalMinor − posted payments).
+  totalMinor     Int
+  currency       String        @db.Char(3)
+  voidReason     String?
+  voidedAt       DateTime?
+  deletedAt      DateTime?
+  deletedById    String?       @db.Uuid
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  createdById    String?       @db.Uuid
+
+  items            InvoiceItem[]
+  payments         Payment[]
+  // Module 8 — Inventory (books & uniforms).
+  inventoryCharges InventoryCharge[]
+
+  @@unique([enrollmentId, periodLabel, feeStructureId])
+  @@index([periodLabel])
+  @@index([status])
+  @@index([dueDate])
+  @@map("invoices")
+}
+
+/// One auditable line of an invoice. Fee and discount lines are copied at
+/// generation; fine lines are added by apply-late-fines; inventory lines
+/// are added by Module 8. A line is never edited in place — corrections
+/// are new lines (or a void + regeneration), so the maths stays auditable.
+model InvoiceItem {
+  id              String                @id @default(uuid()) @db.Uuid
+  invoiceId       String                @db.Uuid
+  invoice         Invoice               @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  description     String
+  /// Negative for discounts.
+  amountMinor     Int
+  sourceType      InvoiceItemSourceType
+  /// FeeComponent id, Discount id, LateFineRule id, or (Module 8) the
+  /// inventory charge id. Null for hand-added lines.
+  sourceId        String?               @db.Uuid
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  createdById     String?               @db.Uuid
+  // Module 8 — Inventory (books & uniforms).
+  inventoryCharge InventoryCharge?
+
+  @@index([invoiceId])
+  @@map("invoice_items")
+}
+
+model Payment {
+  id             String        @id @default(uuid()) @db.Uuid
+  invoiceId      String        @db.Uuid
+  invoice        Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  amountMinor    Int
+  method         PaymentMethod
+  /// Bank / online reference, cheque number, etc.
+  reference      String?
+  paidAt         DateTime      @default(now())
+  receivedById   String        @db.Uuid
+  receivedBy     User          @relation("PaymentReceiver", fields: [receivedById], references: [id], onDelete: Restrict)
+  status         PaymentStatus @default(POSTED)
+  voidReason     String?
+  voidedAt       DateTime?
+  /// Client-supplied idempotency key (Idempotency-Key header). A repeat
+  /// submission with the same key returns the original payment instead
+  /// of recording a second one.
+  idempotencyKey String?       @unique
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  createdById    String?       @db.Uuid
+
+  receipt Receipt?
+
+  @@index([invoiceId])
+  @@index([paidAt])
+  @@map("payments")
+}
+
+/// One receipt per payment, with its own unique number. The PDF is
+/// generated when the payment is recorded and stored as a FileObject;
+/// a receipt whose file is missing (seed data) is generated on demand
+/// at download time and then stored.
+model Receipt {
+  id          String      @id @default(uuid()) @db.Uuid
+  paymentId   String      @unique @db.Uuid
+  payment     Payment     @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  receiptNo   String      @unique // sequential per academic year: RCT-2026-0001
+  pdfFileId   String?     @db.Uuid
+  pdfFile     FileObject? @relation(fields: [pdfFileId], references: [id], onDelete: SetNull)
+  issuedAt    DateTime    @default(now())
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  createdById String?     @db.Uuid
+
+  @@map("receipts")
+}
+
+// ── Results & Promotion (Module 5) ─────────────────────────────────────────
+// Grades and percentages are DERIVED, never stored as the source of truth:
+// a Mark stores marksObtained (and max marks via its ExamSubject), the
+// result engine computes totals, percent, grade and rankings from them.
+// Marks are never hard-deleted; a correction is an update, audit-logged.
+// A Result is the engine's computed snapshot for one enrolment in one exam
+// (recomputed whenever marks change while the exam is OPEN, finalised at
+// publish time). Promotion never overwrites history: confirming a run
+// creates NEW Enrollments in the target year linked via
+// Enrollment.previousEnrollmentId.
+
+enum ExamType {
+  CLASS_TEST
+  MIDTERM
+  FINAL
+  MOCK
+}
+
+/// DRAFT → OPEN → LOCKED → PUBLISHED. Marks can be entered or corrected
+/// only while OPEN; publishing locks them for everyone except an Admin
+/// with an audited unlock (back to OPEN).
+enum ExamStatus {
+  DRAFT
+  OPEN
+  LOCKED
+  PUBLISHED
+}
+
+enum ResultStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum PromotionRunStatus {
+  PREVIEW
+  CONFIRMED
+  CANCELLED
+}
+
+/// MANUAL means an admin overrode the rule-computed outcome; the effective
+/// destination is toClassId (the target class for a promote override, the
+/// repeat class for a repeat override). overrideReason is required for it.
+enum PromotionOutcome {
+  PROMOTE
+  REPEAT
+  MANUAL
+}
+
+/// One exam per academic year and term (term is optional so an annual exam
+/// can exist). The type carries no weight: every exam is graded on its own
+/// marks — the architecture defines no exam weighting, so none is invented.
+model Exam {
+  id             String       @id @default(uuid()) @db.Uuid
+  academicYearId String       @db.Uuid
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  termId         String?      @db.Uuid
+  term           Term?        @relation(fields: [termId], references: [id], onDelete: SetNull)
+  name           String
+  type           ExamType
+  startDate      DateTime     @db.Date
+  endDate        DateTime     @db.Date
+  status         ExamStatus   @default(DRAFT)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  createdById    String?      @db.Uuid
+
+  subjects      ExamSubject[]
+  marks         Mark[]
+  results       Result[]
+  promotionRuns PromotionRun[]
+
+  @@index([academicYearId])
+  @@index([termId])
+  @@map("exams")
+}
+
+/// Which subjects an exam covers, with the exam's max marks per subject.
+/// maxMarks defaults (at setup) to the ClassSubject.maxMarks of the
+/// classes taking the subject and can be overridden per exam — the exam's
+/// scheme governs the exam; ClassSubject.maxMarks stays the per-class
+/// default for future exams.
+model ExamSubject {
+  id          String   @id @default(uuid()) @db.Uuid
+  examId      String   @db.Uuid
+  exam        Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  subjectId   String   @db.Uuid
+  subject     Subject  @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  maxMarks    Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?  @db.Uuid
+
+  @@unique([examId, subjectId])
+  @@map("exam_subjects")
+}
+
+/// One mark per student per exam per subject. marksObtained is 0 when
+/// isAbsent is true (an absent student scores 0 and the subject still
+/// counts towards the total — see docs/module-5-results.md).
+model Mark {
+  id            String       @id @default(uuid()) @db.Uuid
+  examId        String       @db.Uuid
+  exam          Exam         @relation(fields: [examId], references: [id], onDelete: Restrict)
+  enrollmentId  String       @db.Uuid
+  enrollment    Enrollment   @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  classId       String       @db.Uuid
+  subjectId     String       @db.Uuid
+  classSubject  ClassSubject @relation(fields: [classId, subjectId], references: [classId, subjectId], onDelete: Restrict)
+  marksObtained Decimal      @db.Decimal(6, 2)
+  isAbsent      Boolean      @default(false)
+  enteredById   String       @db.Uuid
+  enteredBy     User         @relation("MarkEnterer", fields: [enteredById], references: [id], onDelete: Restrict)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  createdById   String?      @db.Uuid
+
+  @@unique([examId, enrollmentId, classId, subjectId])
+  @@index([examId, classId, subjectId])
+  @@index([enrollmentId])
+  @@map("marks")
+}
+
+/// Computed snapshot for one enrolment in one exam. totalObtained /
+/// totalMax are stored (they are the engine's inputs for percent and
+/// grade); percent and grade are stored too so published results never
+/// change when the grading scale is edited later — the raw marks remain
+/// the source of truth and a recompute reproduces them.
+model Result {
+  id                String       @id @default(uuid()) @db.Uuid
+  examId            String       @db.Uuid
+  exam              Exam         @relation(fields: [examId], references: [id], onDelete: Restrict)
+  enrollmentId      String       @db.Uuid
+  enrollment        Enrollment   @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  totalObtained     Decimal      @db.Decimal(8, 2)
+  totalMax          Decimal      @db.Decimal(8, 2)
+  percent           Decimal      @db.Decimal(5, 2)
+  grade             String
+  /// Standard competition ranking (1, 2, 2, 4) — see results.engine.ts.
+  positionInClass   Int?
+  positionInSection Int?
+  status            ResultStatus @default(DRAFT)
+  /// Generated report-card PDF, stored as a FileObject (regenerated on
+  /// demand if the file is missing; cleared when marks change).
+  reportCardFileId  String?      @db.Uuid
+  reportCardFile    FileObject?  @relation("ReportCardPdf", fields: [reportCardFileId], references: [id], onDelete: SetNull)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  @@unique([examId, enrollmentId])
+  @@index([examId])
+  @@map("results")
+}
+
+/// Pass criteria for promotion, one per class per academic year. Any
+/// criterion can be disabled (null). The default rule is minPercent 40 —
+/// the architecture's "pass at 40% overall" — with the other criteria off.
+model PromotionRule {
+  id                       String       @id @default(uuid()) @db.Uuid
+  academicYearId           String       @db.Uuid
+  academicYear             AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  classId                  String       @db.Uuid
+  class                    Class        @relation(fields: [classId], references: [id], onDelete: Cascade)
+  minPercent               Decimal      @default(40) @db.Decimal(5, 2)
+  /// A subject counts as failed when its percent is below this; when null
+  /// the ClassSubject.passMarks of the student's class is used instead.
+  minPerSubjectPercent     Decimal?     @db.Decimal(5, 2)
+  /// Maximum failed subjects a student may carry and still promote;
+  /// null means no limit on failed subjects.
+  maxFailedSubjects        Int?
+  /// Minimum attendance percent for the year; null means not required.
+  requireAttendancePercent Decimal?     @db.Decimal(5, 2)
+  createdAt                DateTime     @default(now())
+  updatedAt                DateTime     @updatedAt
+  createdById              String?      @db.Uuid
+
+  @@unique([academicYearId, classId])
+  @@map("promotion_rules")
+}
+
+/// A promotion run: PREVIEW computes decisions without writing any
+/// enrolment; CONFIRMED creates the next-year enrolments in one
+/// transaction; CANCELLED abandons a preview. Confirming twice is a
+/// no-op — the run's enrolments are never duplicated.
+model PromotionRun {
+  id          String             @id @default(uuid()) @db.Uuid
+  fromYearId  String             @db.Uuid
+  fromYear    AcademicYear       @relation("PromotionFromYear", fields: [fromYearId], references: [id], onDelete: Restrict)
+  toYearId    String             @db.Uuid
+  toYear      AcademicYear       @relation("PromotionToYear", fields: [toYearId], references: [id], onDelete: Restrict)
+  fromClassId String             @db.Uuid
+  fromClass   Class              @relation("PromotionFromClass", fields: [fromClassId], references: [id], onDelete: Restrict)
+  /// The promote target in the target year; null when the class is the
+  /// top level of the school — promoting then means graduating.
+  toClassId   String?            @db.Uuid
+  toClass     Class?             @relation("PromotionToClass", fields: [toClassId], references: [id], onDelete: SetNull)
+  examId      String             @db.Uuid
+  exam        Exam               @relation(fields: [examId], references: [id], onDelete: Restrict)
+  status      PromotionRunStatus @default(PREVIEW)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  createdById String?            @db.Uuid
+  createdBy   User?              @relation("PromotionRunCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  decisions PromotionDecision[]
+
+  @@index([fromYearId, fromClassId])
+  @@map("promotion_runs")
+}
+
+/// One computed (or overridden) decision per student in a run.
+model PromotionDecision {
+  id                String           @id @default(uuid()) @db.Uuid
+  runId             String           @db.Uuid
+  run               PromotionRun     @relation(fields: [runId], references: [id], onDelete: Cascade)
+  studentId         String           @db.Uuid
+  student           Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  enrollmentId      String           @db.Uuid
+  enrollment        Enrollment       @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  outcome           PromotionOutcome
+  /// Effective destination class: the promote target for PROMOTE, the
+  /// same-level class in the target year for REPEAT, or the class chosen
+  /// by the overriding admin for MANUAL. Null for a graduating student.
+  toClassId         String?          @db.Uuid
+  toClass           Class?           @relation("PromotionDecisionToClass", fields: [toClassId], references: [id], onDelete: SetNull)
+  overallPercent    Decimal?         @db.Decimal(5, 2)
+  grade             String?
+  failedSubjects    Int              @default(0)
+  attendancePercent Decimal?         @db.Decimal(5, 2)
+  /// Within 5 points below the pass line, or exactly at the failed-subject
+  /// limit — close enough that an admin should look before confirming.
+  isBorderline      Boolean          @default(false)
+  /// Why the rule produced this outcome (or why the student has no result).
+  reason            String?
+  overrideReason    String?
+  decidedById       String?          @db.Uuid
+  decidedBy         User?            @relation("PromotionDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@unique([runId, studentId])
+  @@index([runId])
+  @@map("promotion_decisions")
+}
+
+// ── Staff & Payroll (Module 6) ───────────────────────────────────────────
+// Teacher profiles, staff attendance, leave, versioned salary structures,
+// advances and monthly payroll runs with payslips. Money is integer minor
+// units throughout (architecture §5). Salary amounts are DERIVED from the
+// active structure + advances at payroll time and never stored as a single
+// mutable "salary" field. Payroll records are never hard-deleted: runs are
+// cancelled/reopened while DRAFT, payslips are voided only via payment
+// voids, and every create/update/approval/payment is audit-logged.
+// The architecture's StaffAssignment table is NOT duplicated here: teacher
+// assignments already live on Module 2's ClassSubject.teacherId (subject
+// teacher) and Section.classTeacherId (class teacher), and the teachers
+// module manages assignments through those fields (see
+// docs/module-6-teachers.md).
+
+enum TeacherStatus {
+  ACTIVE
+  ON_LEAVE
+  LEFT
+}
+
+enum LeaveType {
+  SICK
+  CASUAL
+  ANNUAL
+  UNPAID
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum SalaryComponentType {
+  ALLOWANCE
+  DEDUCTION
+}
+
+enum AdvanceStatus {
+  ACTIVE
+  RECOVERED
+  CANCELLED
+}
+
+enum PayrollRunStatus {
+  DRAFT
+  APPROVED
+  PAID
+}
+
+enum PayslipStatus {
+  UNPAID
+  PARTIAL
+  PAID
+}
+
+enum PayrollPaymentStatus {
+  POSTED
+  VOID
+}
+
+/// One profile per User with role TEACHER. The profile is the staff
+/// record: designation, qualifications, joining date, employment status.
+/// bankDetails is stored as plain text for now — encrypting it at rest
+/// needs a managed key and is a documented deployment follow-up (see
+/// docs/module-6-teachers.md); do not treat it as encrypted.
+model StaffProfile {
+  id             String        @id @default(uuid()) @db.Uuid
+  userId         String        @unique @db.Uuid
+  user           User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  employeeNo     String        @unique // sequential: EMP-0001
+  designation    String
+  /// [{ title, institution?, year? }] — free-form qualifications.
+  qualifications Json          @default("[]")
+  dateOfJoining  DateTime      @db.Date
+  bankDetails    String?
+  status         TeacherStatus @default(ACTIVE)
+  deletedAt      DateTime?
+  deletedById    String?       @db.Uuid
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  createdById    String?       @db.Uuid
+
+  attendances      StaffAttendance[]
+  leaveRequests    LeaveRequest[]
+  salaryStructures SalaryStructure[]
+  advances         SalaryAdvance[]
+  payslips         Payslip[]
+
+  @@index([status])
+  @@map("staff_profiles")
+}
+
+/// One row per teacher per day (parallel to StudentAttendance, but keyed
+/// on the staff profile). Corrections are updates, never deletes — the
+/// original is preserved in the audit log (with a reason) at correction
+/// time. A day covered by an APPROVED leave request is locked to LEAVE.
+model StaffAttendance {
+  id             String           @id @default(uuid()) @db.Uuid
+  staffProfileId String           @db.Uuid
+  staffProfile   StaffProfile     @relation(fields: [staffProfileId], references: [id], onDelete: Cascade)
+  date           DateTime         @db.Date
+  status         AttendanceStatus
+  markedById     String?          @db.Uuid
+  markedBy       User?            @relation("StaffAttendanceMarker", fields: [markedById], references: [id], onDelete: SetNull)
+  note           String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  createdById    String?          @db.Uuid
+
+  @@unique([staffProfileId, date])
+  @@index([date])
+  @@map("staff_attendance")
+}
+
+/// Leave request. The architecture defines no leave-entitlement scheme,
+/// so there is no balance tracking — this is request / approval only
+/// (see docs/module-6-teachers.md). Approving a request auto-marks staff
+/// attendance as LEAVE for the working days in the range.
+model LeaveRequest {
+  id             String       @id @default(uuid()) @db.Uuid
+  staffProfileId String       @db.Uuid
+  staffProfile   StaffProfile @relation(fields: [staffProfileId], references: [id], onDelete: Cascade)
+  type           LeaveType
+  fromDate       DateTime     @db.Date
+  toDate         DateTime     @db.Date
+  reason         String
+  status         LeaveStatus  @default(PENDING)
+  decidedById    String?      @db.Uuid
+  decidedBy      User?        @relation("LeaveDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt      DateTime?
+  decisionNote   String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  createdById    String?      @db.Uuid
+
+  @@index([staffProfileId, status])
+  @@index([fromDate, toDate])
+  @@map("leave_requests")
+}
+
+/// Versioned salary structure: a pay rise creates a NEW row (with
+/// effectiveFrom) and closes the previous one (effectiveTo) — history is
+/// never edited. The structure in force on the 1st of a payroll month
+/// governs that month's payslip.
+model SalaryStructure {
+  id             String       @id @default(uuid()) @db.Uuid
+  staffProfileId String       @db.Uuid
+  staffProfile   StaffProfile @relation(fields: [staffProfileId], references: [id], onDelete: Cascade)
+  baseMinor      Int
+  effectiveFrom  DateTime     @db.Date
+  effectiveTo    DateTime?    @db.Date
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  createdById    String?      @db.Uuid
+
+  components SalaryComponent[]
+
+  @@index([staffProfileId, effectiveFrom])
+  @@map("salary_structures")
+}
+
+/// One allowance or deduction line of a structure. Exactly one of
+/// amountMinor / percentOfBase is set (enforced by a CHECK constraint in
+/// the migration and by the service): a percent is a percent of base,
+/// 0–100, rounded half-up at payroll time.
+model SalaryComponent {
+  id                String              @id @default(uuid()) @db.Uuid
+  salaryStructureId String              @db.Uuid
+  salaryStructure   SalaryStructure     @relation(fields: [salaryStructureId], references: [id], onDelete: Cascade)
+  name              String // e.g. "HRA", "Transport", "Tax", "Pension"
+  type              SalaryComponentType
+  amountMinor       Int?
+  percentOfBase     Int?
+  sortOrder         Int                 @default(0)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  createdById       String?             @db.Uuid
+
+  @@index([salaryStructureId])
+  @@map("salary_components")
+}
+
+/// Cash advance against future salary. Recovered automatically in payroll
+/// (recoveryPerMonthMinor per month) until balanceMinor reaches zero.
+/// An advance may not exceed the teacher's current base salary
+/// (documented default — see docs/module-6-teachers.md).
+model SalaryAdvance {
+  id                    String        @id @default(uuid()) @db.Uuid
+  staffProfileId        String        @db.Uuid
+  staffProfile          StaffProfile  @relation(fields: [staffProfileId], references: [id], onDelete: Cascade)
+  amountMinor           Int
+  recoveryPerMonthMinor Int
+  /// Remaining balance; decremented when a payroll run recovers part of
+  /// it, restored if that (DRAFT) run is deleted. Never edited by hand.
+  balanceMinor          Int
+  status                AdvanceStatus @default(ACTIVE)
+  requestedAt           DateTime      @default(now())
+  recoveredAt           DateTime?
+  cancelledAt           DateTime?
+  cancelReason          String?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  createdById           String?       @db.Uuid
+
+  @@index([staffProfileId, status])
+  @@map("salary_advances")
+}
+
+/// One monthly payroll run for the whole staff. DRAFT → APPROVED → PAID.
+/// A PAID run is immutable; corrections are adjustment components in the
+/// next run's salary structures. Generating for a month that already has
+/// a run returns the existing run (idempotent) — it never duplicates
+/// payslips.
+model PayrollRun {
+  id             String           @id @default(uuid()) @db.Uuid
+  academicYearId String           @db.Uuid
+  academicYear   AcademicYear     @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  month          Int // 1–12
+  year           Int // calendar year, e.g. 2026
+  status         PayrollRunStatus @default(DRAFT)
+  /// Teachers skipped at generation time (no salary structure in force
+  /// on the 1st of the month): [{ staffProfileId, employeeNo, firstName,
+  /// lastName, reason }] — frozen so the run's story never changes.
+  skipped        Json             @default("[]")
+  approvedById   String?          @db.Uuid
+  approvedBy     User?            @relation("PayrollRunApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt     DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  createdById    String?          @db.Uuid
+
+  payslips Payslip[]
+
+  @@unique([academicYearId, month, year])
+  @@index([year, month])
+  @@map("payroll_runs")
+}
+
+/// One payslip per teacher per run — the salary slip. Amounts are frozen
+/// at generation from the structure in force on the 1st of the month.
+/// advanceBreakdown is [{ advanceId, recoveredMinor }] so the recovery is
+/// auditable without an extra table. The PDF is generated on demand and
+/// stored as a FileObject (regenerated if the file is missing).
+model Payslip {
+  id                    String        @id @default(uuid()) @db.Uuid
+  runId                 String        @db.Uuid
+  run                   PayrollRun    @relation(fields: [runId], references: [id], onDelete: Cascade)
+  staffProfileId        String        @db.Uuid
+  staffProfile          StaffProfile  @relation(fields: [staffProfileId], references: [id], onDelete: Restrict)
+  slipNo                String        @unique // sequential per academic year: SLP-2026-0001
+  grossMinor            Int
+  deductionsMinor       Int
+  advanceRecoveredMinor Int           @default(0)
+  netMinor              Int
+  /// Frozen earnings breakdown at generation time: { baseMinor,
+  /// allowances: [{ name, type, amountMinor }], deductions: [...] } —
+  /// the slip must never change when the salary structure changes later.
+  breakdown             Json          @default("[]")
+  advanceBreakdown      Json          @default("[]")
+  status                PayslipStatus @default(UNPAID)
+  paidAt                DateTime?
+  pdfFileId             String?       @db.Uuid
+  pdfFile               FileObject?   @relation("PayslipPdf", fields: [pdfFileId], references: [id], onDelete: SetNull)
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  createdById           String?       @db.Uuid
+
+  payments PayrollPayment[]
+
+  @@unique([runId, staffProfileId])
+  @@index([staffProfileId])
+  @@index([status])
+  @@map("payslips")
+}
+
+/// A payment against a payslip. Partial payments are allowed; overpayment
+/// is rejected. A payment can be voided (reopening the balance) while its
+/// run is APPROVED; once the run is PAID, payments are final and
+/// corrections go into the next run.
+model PayrollPayment {
+  id             String               @id @default(uuid()) @db.Uuid
+  payslipId      String               @db.Uuid
+  payslip        Payslip              @relation(fields: [payslipId], references: [id], onDelete: Restrict)
+  amountMinor    Int
+  method         PaymentMethod
+  reference      String?
+  paidAt         DateTime             @default(now())
+  receivedById   String               @db.Uuid
+  receivedBy     User                 @relation("PayrollPaymentReceiver", fields: [receivedById], references: [id], onDelete: Restrict)
+  status         PayrollPaymentStatus @default(POSTED)
+  voidReason     String?
+  voidedAt       DateTime?
+  idempotencyKey String?              @unique
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  createdById    String?              @db.Uuid
+
+  @@index([payslipId])
+  @@index([paidAt])
+  @@map("payroll_payments")
+}
+
+// ── Expenses (Module 7) ──────────────────────────────────────────────────
+
+/// Expense approval workflow (architecture §8, §12 permission matrix):
+/// PENDING → APPROVED → PAID, or PENDING → REJECTED. VOID is terminal and
+/// keeps the full history (financial records are never hard-deleted).
+/// Reports count APPROVED + PAID expenses only (money committed/spent);
+/// PENDING / REJECTED / VOID rows are excluded from totals.
+enum ExpenseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PAID
+  VOID
+}
+
+/// Spending categories, admin-configurable. isActive is the on/off switch —
+/// a category that still has expenses cannot be deactivated (see
+/// ExpensesService). Name is unique so reports group cleanly.
+model ExpenseCategory {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?  @db.Uuid
+
+  expenses Expense[]
+
+  @@map("expense_categories")
+}
+
+/// Vendors are picked, never free text (architecture §8). bankDetails is
+/// stored as plain text for now; at-rest encryption is a documented
+/// deployment follow-up (same precedent as StaffProfile.bankDetails,
+/// Module 6).
+model Vendor {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  contact     String? // contact person
+  phone       String?
+  email       String?
+  address     String?
+  bankDetails String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?  @db.Uuid
+
+  expenses  Expense[]
+  // Module 8 — Inventory (books & uniforms).
+  purchases InventoryPurchase[]
+
+  @@index([name])
+  @@map("vendors")
+}
+
+/// One school expense. Money is integer minor units (architecture §5).
+/// The receipt is an uploaded file (FileObject) stored on local disk
+/// under UPLOADS_DIR — the Module 2 upload pattern; S3 comes later.
+/// No deletedAt column: voiding uses the VOID status, consistent with
+/// invoices and payslips — the record and its receipt are always kept.
+/// Payroll is NOT an expense category (salaries are Module 6).
+model Expense {
+  id            String          @id @default(uuid()) @db.Uuid
+  categoryId    String          @db.Uuid
+  category      ExpenseCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  vendorId      String?         @db.Uuid
+  vendor        Vendor?         @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  amountMinor   Int
+  expenseDate   DateTime        @db.Date
+  description   String
+  paymentMethod PaymentMethod
+  status        ExpenseStatus   @default(PENDING)
+  receiptFileId String?         @db.Uuid
+  receiptFile   FileObject?     @relation("ExpenseReceipt", fields: [receiptFileId], references: [id], onDelete: SetNull)
+  approvedById  String?         @db.Uuid
+  approvedBy    User?           @relation("ExpenseApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt    DateTime?
+  rejectReason  String?
+  paidAt        DateTime?
+  paidById      String?         @db.Uuid
+  paidBy        User?           @relation("ExpensePayer", fields: [paidById], references: [id], onDelete: SetNull)
+  voidReason    String?
+  voidedAt      DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  createdById   String?         @db.Uuid
+
+  @@index([categoryId, expenseDate])
+  @@index([vendorId, expenseDate])
+  @@index([status, expenseDate])
+  @@index([expenseDate])
+  @@map("expenses")
+}
+
+// ── Inventory — Books & Uniforms (Module 8) ──────────────────────────────
+// Stock is an append-only ledger, never a hand-edited counter (architecture
+// §10): every stock change is a StockMovement row and stock on hand is
+// DERIVED as the sum of movements. Money is integer minor units
+// (architecture §5). Sales/issues and purchases are never hard-deleted:
+// sales are voided (a compensating RETURN movement restores the stock),
+// purchases are cancelled while pending; every create/update/void is
+// audit-logged.
+//
+// ONE stock model (see docs/module-8-inventory.md): stock always lives on
+// the VARIANT. Every item has at least one variant — a book gets a single
+// "Standard" variant; a uniform gets one variant per size. Item-level
+// stock is the sum of its variants' stock. There is no item-level stock
+// counter and no second stock model.
+
+enum InventoryItemType {
+  BOOK
+  UNIFORM
+  OTHER
+}
+
+/// Append-only ledger types. SALE = sold for direct payment at the
+/// counter; ISSUE = issued and charged to the student's fee invoice;
+/// RETURN = compensating movement for a voided sale/issue (positive
+/// quantity); ADJUSTMENT = manual stock correction (+/-) with a reason.
+enum StockMovementType {
+  PURCHASE
+  SALE
+  ISSUE
+  RETURN
+  ADJUSTMENT
+}
+
+enum PurchaseStatus {
+  PENDING
+  RECEIVED
+  CANCELLED
+}
+
+/// How a sale/issue is paid for: DIRECT = paid at the counter (payment
+/// method recorded on the sale); INVOICE = charged to the student's fee
+/// invoice via an InventoryCharge (Module 4 INVENTORY line item).
+enum InventoryBillingType {
+  DIRECT
+  INVOICE
+}
+
+enum InventorySaleStatus {
+  COMPLETED
+  VOID
+}
+
+/// PENDING = no open invoice existed when the sale was issued, so the
+/// charge waits for the next invoice generation (which attaches it);
+/// APPLIED = an INVENTORY line item exists on an invoice; REVERSED = the
+/// sale was voided and its invoice line removed (or the invoice itself
+/// was voided, in which case the line stays as voided history).
+enum InventoryChargeStatus {
+  PENDING
+  APPLIED
+  REVERSED
+}
+
+/// A sellable thing: a book title, a uniform garment, or other stock.
+/// The SKU, price, low-stock threshold and stock itself all live on the
+/// variant — see the note above.
+model InventoryItem {
+  id          String            @id @default(uuid()) @db.Uuid
+  name        String
+  type        InventoryItemType
+  category    String? // e.g. "Textbooks", "Winter uniform" — free grouping label
+  description String?
+  isActive    Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  createdById String?           @db.Uuid
+
+  variants InventoryItemVariant[]
+
+  @@index([type, isActive])
+  @@map("inventory_items")
+}
+
+/// One sellable size/edition of an item. Holds the SKU, the selling
+/// price, the low-stock threshold and the last purchase cost (updated
+/// when a purchase is received — the valuation basis, see
+/// InventoryService.valuationReport).
+model InventoryItemVariant {
+  id                String        @id @default(uuid()) @db.Uuid
+  itemId            String        @db.Uuid
+  item              InventoryItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  /// e.g. "Standard" for a book, "S" / "M" / "L" / "XL" for a uniform.
+  name              String
+  sku               String        @unique // sequential-ish, human-entered: e.g. "BK-MATH-G1", "UN-SHIRT-M"
+  unitPriceMinor    Int // selling price in integer minor units
+  lowStockThreshold Int           @default(0)
+  /// Unit cost of the most recent received purchase (0 = never purchased).
+  lastUnitCostMinor Int           @default(0)
+  isActive          Boolean       @default(true)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  createdById       String?       @db.Uuid
+
+  movements     StockMovement[]
+  purchaseLines InventoryPurchaseLine[]
+  saleLines     InventorySaleLine[]
+
+  @@index([itemId])
+  @@map("inventory_item_variants")
+}
+
+/// Append-only stock ledger. quantity is signed: positive for stock in
+/// (PURCHASE, RETURN, positive ADJUSTMENT), negative for stock out
+/// (SALE, ISSUE, negative ADJUSTMENT). Stock on hand for a variant is
+/// SUM(quantity) over its movements — never a stored counter.
+model StockMovement {
+  id            String               @id @default(uuid()) @db.Uuid
+  variantId     String               @db.Uuid
+  variant       InventoryItemVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  type          StockMovementType
+  quantity      Int
+  unitCostMinor Int                  @default(0) // purchase cost at the time (0 for non-purchase moves)
+  studentId     String?              @db.Uuid
+  student       Student?             @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  saleId        String?              @db.Uuid
+  sale          InventorySale?       @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  purchaseId    String?              @db.Uuid
+  purchase      InventoryPurchase?   @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  reason        String?
+  createdAt     DateTime             @default(now())
+  createdById   String?              @db.Uuid
+
+  @@index([variantId, createdAt])
+  @@index([studentId, createdAt])
+  @@map("stock_movements")
+}
+
+/// A purchase order from a Module 7 vendor. Stock increases only when the
+/// purchase is RECEIVED — a PENDING purchase creates no movements. A
+/// RECEIVED purchase cannot be cancelled (correct stock with an
+/// ADJUSTMENT movement instead); a PENDING one can.
+model InventoryPurchase {
+  id           String         @id @default(uuid()) @db.Uuid
+  purchaseNo   String         @unique // sequential per academic year: PUR-2026-0001
+  vendorId     String         @db.Uuid
+  vendor       Vendor         @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  purchaseDate DateTime       @db.Date
+  status       PurchaseStatus @default(PENDING)
+  reference    String? // supplier invoice / delivery-note number
+  notes        String?
+  /// Sum of line amounts, computed at creation from the lines.
+  totalMinor   Int
+  receivedAt   DateTime?
+  receivedById String?        @db.Uuid
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  createdById  String?        @db.Uuid
+
+  lines     InventoryPurchaseLine[]
+  movements StockMovement[]
+
+  @@index([vendorId, purchaseDate])
+  @@index([status, purchaseDate])
+  @@map("inventory_purchases")
+}
+
+model InventoryPurchaseLine {
+  id            String               @id @default(uuid()) @db.Uuid
+  purchaseId    String               @db.Uuid
+  purchase      InventoryPurchase    @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  variantId     String               @db.Uuid
+  variant       InventoryItemVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  quantity      Int
+  unitCostMinor Int // cost per unit in integer minor units
+  /// quantity × unitCostMinor, snapshotted at creation.
+  amountMinor   Int
+  createdAt     DateTime             @default(now())
+
+  @@index([purchaseId])
+  @@map("inventory_purchase_lines")
+}
+
+/// A sale or issue of stock to a student. totalMinor is the sum of the
+/// line amounts (unit prices snapshotted at sale time — later price
+/// changes never rewrite history). billingType decides the money path:
+/// DIRECT records the counter payment method; INVOICE creates an
+/// InventoryCharge (see that model).
+model InventorySale {
+  id             String               @id @default(uuid()) @db.Uuid
+  saleNo         String               @unique // sequential per academic year: SAL-2026-0001
+  studentId      String               @db.Uuid
+  student        Student              @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  enrollmentId   String               @db.Uuid
+  enrollment     Enrollment           @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  academicYearId String               @db.Uuid
+  academicYear   AcademicYear         @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  saleDate       DateTime             @db.Date
+  billingType    InventoryBillingType
+  paymentMethod  PaymentMethod? // required when billingType is DIRECT
+  status         InventorySaleStatus  @default(COMPLETED)
+  totalMinor     Int
+  voidReason     String?
+  voidedAt       DateTime?
+  issuedById     String               @db.Uuid
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  createdById    String?              @db.Uuid
+
+  lines     InventorySaleLine[]
+  charge    InventoryCharge?
+  movements StockMovement[]
+
+  @@index([studentId, saleDate])
+  @@index([enrollmentId, saleDate])
+  @@index([status, saleDate])
+  @@map("inventory_sales")
+}
+
+model InventorySaleLine {
+  id             String               @id @default(uuid()) @db.Uuid
+  saleId         String               @db.Uuid
+  sale           InventorySale        @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  variantId      String               @db.Uuid
+  variant        InventoryItemVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  quantity       Int
+  /// Selling price snapshotted from the variant at sale time.
+  unitPriceMinor Int
+  /// quantity × unitPriceMinor.
+  amountMinor    Int
+  createdAt      DateTime             @default(now())
+
+  @@index([saleId])
+  @@map("inventory_sale_lines")
+}
+
+/// The link from an invoiced sale to a fee invoice (Module 4). Created
+/// with the sale; applied immediately when the student has an open
+/// (ISSUED / PARTIALLY_PAID) invoice in the current year, otherwise left
+/// PENDING and attached by the next invoice generation (see
+/// FeesService.generateInvoices → InventoryService.attachPendingCharges).
+model InventoryCharge {
+  id            String                @id @default(uuid()) @db.Uuid
+  saleId        String                @unique @db.Uuid
+  sale          InventorySale         @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  studentId     String                @db.Uuid
+  student       Student               @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  enrollmentId  String                @db.Uuid
+  enrollment    Enrollment            @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  amountMinor   Int
+  status        InventoryChargeStatus @default(PENDING)
+  invoiceId     String?               @db.Uuid
+  invoice       Invoice?              @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  invoiceItemId String?               @unique @db.Uuid
+  invoiceItem   InvoiceItem?          @relation(fields: [invoiceItemId], references: [id], onDelete: SetNull)
+  appliedAt     DateTime?
+  reversedAt    DateTime?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  @@index([enrollmentId, status])
+  @@index([status, createdAt])
+  @@map("inventory_charges")
+}
+
+// ── Syllabus (Module 9) ──────────────────────────────────────────────────────
+// One syllabus per class + subject + term (architecture §9). Topics carry
+// the completion state (status / completedAt / completedById); the
+// completion percentage is always derived from the topics, never stored.
+// Attachments are syllabus-level files stored on local disk under
+// UPLOADS_DIR (Module 2 pattern). Syllabi are soft-deleted, never
+// hard-deleted; every change is audit-logged.
+
+enum SyllabusTopicStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  DONE
+}
+
+model Syllabus {
+  id          String    @id @default(uuid()) @db.Uuid
+  classId     String    @db.Uuid
+  class       Class     @relation(fields: [classId], references: [id], onDelete: Restrict)
+  subjectId   String    @db.Uuid
+  subject     Subject   @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  termId      String    @db.Uuid
+  term        Term      @relation(fields: [termId], references: [id], onDelete: Restrict)
+  title       String
+  description String?
+  objectives  String?
+  deletedAt   DateTime?
+  deletedById String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  createdById String?   @db.Uuid
+
+  topics      SyllabusTopic[]
+  attachments SyllabusAttachment[]
+
+  /// One syllabus per class + subject + term — a second one for the same
+  /// combination is rejected (409). No versioning in Module 9.
+  @@unique([classId, subjectId, termId])
+  @@index([classId])
+  @@index([subjectId])
+  @@index([termId])
+  @@map("syllabi")
+}
+
+model SyllabusTopic {
+  id               String              @id @default(uuid()) @db.Uuid
+  syllabusId       String              @db.Uuid
+  syllabus         Syllabus            @relation(fields: [syllabusId], references: [id], onDelete: Cascade)
+  title            String
+  description      String?
+  sequence         Int // 1-based order within the syllabus; kept contiguous
+  status           SyllabusTopicStatus @default(NOT_STARTED)
+  plannedStartDate DateTime?           @db.Date
+  plannedEndDate   DateTime?           @db.Date
+  completedAt      DateTime?
+  completedById    String?             @db.Uuid
+  completedBy      User?               @relation("TopicCompleter", fields: [completedById], references: [id], onDelete: SetNull)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  createdById      String?             @db.Uuid
+
+  @@unique([syllabusId, sequence])
+  @@index([syllabusId, sequence])
+  @@map("syllabus_topics")
+}
+
+model SyllabusAttachment {
+  id          String      @id @default(uuid()) @db.Uuid
+  syllabusId  String      @db.Uuid
+  syllabus    Syllabus    @relation(fields: [syllabusId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  /// Nullable so a row can be registered before its file arrives (same
+  /// convention as StudentDocument.fileId); download requires a file.
+  fileId      String?     @db.Uuid
+  file        FileObject? @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  createdById String?     @db.Uuid
+
+  @@index([syllabusId])
+  @@map("syllabus_attachments")
+}
+
+// ── Online Tests (Module 10) ─────────────────────────────────────────────
+// Question bank + timed tests with server-side timing and automatic
+// marking of objective questions (architecture §10). SHORT questions are
+// manually marked by a teacher (architecture §10: "short is manually
+// marked"). Tests are assembled from the question bank; a published
+// test's questions are frozen. Correct answers are NEVER sent to the
+// student client before submission. Timing uses the server clock — the
+// client timer is display-only. Attempts are never hard-deleted; every
+// create/update is audit-logged.
+//
+// One attempt per student per test (the architecture defines no
+// re-attempts, so a second attempt is rejected). Score is a cached
+// derivation: the sum of marksAwarded over the attempt's answers,
+// recomputed by the same pure function on every marking event (auto-mark
+// at submit + manual marking of SHORT answers). maxScore is frozen at
+// attempt start from the test's questions, so later question edits can
+// never change an attempt's denominator.
+
+/// Question types (architecture §10). MCQ and TRUE_FALSE are auto-marked;
+/// SHORT is manually marked by a teacher.
+enum QuestionType {
+  MCQ
+  TRUE_FALSE
+  SHORT
+}
+
+/// Difficulty tag on a question (architecture §10 defines the field, not
+/// its values — EASY / MEDIUM / HARD is this module's choice).
+enum QuestionDifficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+/// Test lifecycle. DRAFT: being assembled, invisible to students.
+/// SCHEDULED: published, window opens in the future. ACTIVE: published,
+/// window open now. CLOSED: window passed or manually closed. The
+/// effective status is derived on read (tests.marking.ts) so a stored
+/// SCHEDULED test reads as ACTIVE once its window opens and as CLOSED
+/// once it passes — the stored row is never mutated by a read.
+enum OnlineTestStatus {
+  DRAFT
+  SCHEDULED
+  ACTIVE
+  CLOSED
+}
+
+enum TestAttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  EXPIRED
+}
+
+/// How an attempt ended: MANUAL = the student submitted it; AUTO = the
+/// server auto-submitted it at the deadline. Null while in progress.
+enum AttemptSubmitKind {
+  MANUAL
+  AUTO
+}
+
+/// One question in the bank: a subject + class, a type, a prompt, options
+/// and a correct answer. MCQ options are 2–6 strings; TRUE_FALSE options
+/// are always ["True", "False"]; SHORT has no options. correctAnswer is
+/// the correct option text (MCQ), "True" | "False" (TRUE_FALSE), or the
+/// expected answer used as a marking guide (SHORT — never auto-compared).
+/// A question on a published test is frozen: it cannot be edited or
+/// deleted until the test is back in DRAFT (only a DRAFT test's questions
+/// may change). Soft-deleted, never hard-deleted.
+model OnlineQuestion {
+  id            String             @id @default(uuid()) @db.Uuid
+  subjectId     String             @db.Uuid
+  subject       Subject            @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  classId       String             @db.Uuid
+  class         Class              @relation(fields: [classId], references: [id], onDelete: Restrict)
+  type          QuestionType
+  prompt        String
+  options       Json               @default("[]")
+  correctAnswer Json
+  marks         Int                @default(1)
+  difficulty    QuestionDifficulty @default(MEDIUM)
+  topic         String?
+  deletedAt     DateTime?
+  deletedById   String?            @db.Uuid
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  createdById   String?            @db.Uuid
+
+  testQuestions OnlineTestQuestion[]
+  answers       OnlineTestAnswer[]
+
+  @@index([subjectId, classId])
+  @@index([type])
+  @@map("online_questions")
+}
+
+/// A timed test for one class + subject. total marks are derived from its
+/// questions, never stored. shuffleQuestions shuffles the question order
+/// per attempt (the per-attempt order is frozen at start).
+model OnlineTest {
+  id               String           @id @default(uuid()) @db.Uuid
+  title            String
+  instructions     String?
+  classId          String           @db.Uuid
+  class            Class            @relation(fields: [classId], references: [id], onDelete: Restrict)
+  subjectId        String           @db.Uuid
+  subject          Subject          @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  academicYearId   String           @db.Uuid
+  academicYear     AcademicYear     @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  termId           String?          @db.Uuid
+  term             Term?            @relation(fields: [termId], references: [id], onDelete: SetNull)
+  durationMinutes  Int // 1–480
+  opensAt          DateTime
+  closesAt         DateTime
+  shuffleQuestions Boolean          @default(false)
+  status           OnlineTestStatus @default(DRAFT)
+  publishedAt      DateTime?
+  publishedById    String?          @db.Uuid
+  publishedBy      User?            @relation("TestPublisher", fields: [publishedById], references: [id], onDelete: SetNull)
+  closedAt         DateTime?
+  closedById       String?          @db.Uuid
+  closedBy         User?            @relation("TestCloser", fields: [closedById], references: [id], onDelete: SetNull)
+  deletedAt        DateTime?
+  deletedById      String?          @db.Uuid
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  createdById      String?          @db.Uuid
+
+  questions OnlineTestQuestion[]
+  attempts  OnlineTestAttempt[]
+
+  @@index([classId, status])
+  @@index([subjectId])
+  @@map("online_tests")
+}
+
+/// Ordered link between a test and one of its questions. Sequence is
+/// 1-based and contiguous; inserts use the two-pass +1000 offset (Module
+/// 9 lesson) so the unique (testId, sequence) constraint is never
+/// tripped mid-update.
+model OnlineTestQuestion {
+  testId      String         @db.Uuid
+  test        OnlineTest     @relation(fields: [testId], references: [id], onDelete: Cascade)
+  questionId  String         @db.Uuid
+  question    OnlineQuestion @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  sequence    Int // 1-based order within the test
+  createdAt   DateTime       @default(now())
+  createdById String?        @db.Uuid
+
+  @@id([testId, questionId])
+  @@unique([testId, sequence])
+  @@map("online_test_questions")
+}
+
+/// One student's attempt at a test. expiresAt is the server-computed
+/// deadline: min(startedAt + durationMinutes, test.closesAt). When the
+/// deadline passes, any later save/submit/read auto-submits the attempt
+/// as EXPIRED with whatever answers were saved (submitKind AUTO). The
+/// per-attempt question order (questionOrder, frozen at start when
+/// shuffleQuestions is on) is a list of question ids.
+model OnlineTestAttempt {
+  id            String             @id @default(uuid()) @db.Uuid
+  testId        String             @db.Uuid
+  test          OnlineTest         @relation(fields: [testId], references: [id], onDelete: Restrict)
+  studentId     String             @db.Uuid
+  student       Student            @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  startedAt     DateTime           @default(now())
+  expiresAt     DateTime
+  submittedAt   DateTime?
+  status        TestAttemptStatus  @default(IN_PROGRESS)
+  submitKind    AttemptSubmitKind?
+  score         Int                @default(0)
+  maxScore      Int
+  questionOrder Json               @default("[]")
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  createdById   String?            @db.Uuid
+
+  answers OnlineTestAnswer[]
+
+  @@unique([testId, studentId])
+  @@index([studentId])
+  @@index([testId, status])
+  @@map("online_test_attempts")
+}
+
+/// One answer inside an attempt. answer is the selected option text
+/// (MCQ), "True" | "False" (TRUE_FALSE) or free text (SHORT).
+/// isCorrect / marksAwarded are null until the answer is marked:
+/// MCQ/TRUE_FALSE are marked automatically at submit; SHORT stays null
+/// until a teacher marks it (marksAwarded 0..question.marks).
+model OnlineTestAnswer {
+  id           String            @id @default(uuid()) @db.Uuid
+  attemptId    String            @db.Uuid
+  attempt      OnlineTestAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  questionId   String            @db.Uuid
+  question     OnlineQuestion    @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  answer       Json
+  isCorrect    Boolean?
+  marksAwarded Int?
+  markedById   String?           @db.Uuid
+  markedBy     User?             @relation("AnswerMarker", fields: [markedById], references: [id], onDelete: SetNull)
+  markedAt     DateTime?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  @@unique([attemptId, questionId])
+  @@index([questionId])
+  @@map("online_test_answers")
+}
