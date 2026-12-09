@@ -207,6 +207,55 @@ describe('Auth (e2e)', () => {
       .expect(400);
   });
 
+  it('lets a Super Admin edit their own account, and refuses a self role change (Phase 3)', async () => {
+    const login = await http.post('/api/v1/auth/login').send(ADMIN).expect(200);
+    const token = login.body.accessToken as string;
+    const adminRow = await prisma.user.findUniqueOrThrow({ where: { email: ADMIN.email } });
+
+    // Name + phone edit sticks (the Phase 3 seed bug used to revert it).
+    const edited = await http
+      .patch(`/api/v1/users/${adminRow.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ firstName: 'Boss', lastName: 'Admin', phone: '+92 300 000 0099', role: 'SUPER_ADMIN' })
+      .expect(200);
+    expect(edited.body.firstName).toBe('Boss');
+    expect(edited.body.phone).toBe('+92 300 000 0099');
+    const reloaded = await prisma.user.findUniqueOrThrow({ where: { email: ADMIN.email } });
+    expect(reloaded.firstName).toBe('Boss');
+
+    // Nobody may change their own role — not even a Super Admin demoting
+    // themselves (that would lock the school out of Super Admin functions).
+    await http
+      .patch(`/api/v1/users/${adminRow.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ role: 'ADMIN' })
+      .expect(403);
+
+    // Own password change works; the old password stops working.
+    await http
+      .patch(`/api/v1/users/${adminRow.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ password: 'Admin@654321' })
+      .expect(200);
+    await http.post('/api/v1/auth/login').send(ADMIN).expect(401);
+    await http
+      .post('/api/v1/auth/login')
+      .send({ email: ADMIN.email, password: 'Admin@654321' })
+      .expect(200);
+
+    // Restore the seed credentials for the rest of the suite.
+    const login2 = await http
+      .post('/api/v1/auth/login')
+      .send({ email: ADMIN.email, password: 'Admin@654321' })
+      .expect(200);
+    await http
+      .patch(`/api/v1/users/${adminRow.id}`)
+      .set('Authorization', `Bearer ${login2.body.accessToken as string}`)
+      .send({ firstName: 'Super', password: ADMIN.password })
+      .expect(200);
+    await http.post('/api/v1/auth/login').send(ADMIN).expect(200);
+  });
+
   it('changes password and invalidates other sessions', async () => {
     const login = await http.post('/api/v1/auth/login').send(TEACHER).expect(200);
     const token = login.body.accessToken as string;

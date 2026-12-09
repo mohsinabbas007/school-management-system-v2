@@ -1,7 +1,7 @@
 'use client';
 
-import { GraduationCap } from 'lucide-react';
-import { useSchoolLogo, useSettings } from '@/lib/settings-context';
+import { useSettings } from '@/lib/settings-context';
+import { SchoolLogo } from '@/components/ui/school-logo';
 
 /**
  * Shared print header + footer (Phase 2 Step 7).
@@ -13,7 +13,6 @@ import { useSchoolLogo, useSettings } from '@/lib/settings-context';
  */
 export function PrintHeader({ title, subtitle }: { title: string; subtitle?: string }) {
   const { settings } = useSettings();
-  const logoUrl = useSchoolLogo();
   const schoolName = settings?.schoolName ?? 'Qaid E Azam Model School';
   const contact = [settings?.address, settings?.phone, settings?.email].filter(Boolean).join(' · ');
   const printedOn = new Date().toLocaleDateString('en-GB', {
@@ -26,11 +25,7 @@ export function PrintHeader({ title, subtitle }: { title: string; subtitle?: str
     <>
       <div className="print-only print-header">
         <div className="print-header-brand">
-          {logoUrl ? (
-            <img src={logoUrl} alt="" className="print-header-logo" />
-          ) : (
-            <GraduationCap className="print-header-logo" aria-hidden />
-          )}
+          <SchoolLogo imgClassName="print-header-logo" iconClassName="print-header-logo" />
           <div>
             <p className="print-header-name">{schoolName}</p>
             {contact && <p className="print-header-contact">{contact}</p>}

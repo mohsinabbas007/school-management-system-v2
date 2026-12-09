@@ -206,17 +206,23 @@ export class UsersService {
    * Matrix rule (§11): Admins manage every role except Super Admin.
    * Only a Super Admin may create, edit or deactivate a Super Admin, and
    * nobody may change their own role.
+   *
+   * Phase 3: the self-role check used to sit after the Super Admin early
+   * return, so a Super Admin could demote their own account to Admin and
+   * lock the school out of Super Admin functions. It now runs first, and
+   * it compares the *requested* role (targetRole), not the target's
+   * current role — the old comparison could never fire for a self-edit.
    */
   private assertCanManageTarget(actor: AuthenticatedUser, targetRole: Role, target: User | null): void {
+    if (target && target.id === actor.id && targetRole !== actor.role) {
+      throw new ForbiddenException('You cannot change your own role');
+    }
     if (actor.role === 'SUPER_ADMIN') return;
     if (actor.role !== 'ADMIN') {
       throw new ForbiddenException('Only Super Admin and Admin manage user accounts');
     }
     if (targetRole === 'SUPER_ADMIN' || target?.role === 'SUPER_ADMIN') {
       throw new ForbiddenException('Admins cannot manage Super Admin accounts');
-    }
-    if (target && target.id === actor.id && target.role !== actor.role) {
-      throw new ForbiddenException('You cannot change your own role');
     }
   }
 }

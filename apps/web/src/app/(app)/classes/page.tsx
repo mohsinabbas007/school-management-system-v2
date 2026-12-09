@@ -292,7 +292,7 @@ function ClassCard({
   const [showSubjectForm, setShowSubjectForm] = useState(false);
 
   return (
-    <Card>
+    <Card className="min-w-0">
       <CardHeader className="flex flex-row items-start justify-between space-y-0">
         <div>
           <CardTitle>

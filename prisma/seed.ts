@@ -44,6 +44,7 @@ import { Prisma, PrismaClient, Role } from '@prisma/client';
 import { Algorithm, hash } from '@node-rs/argon2';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { computePayslip } from '../apps/api/src/modules/teachers/teachers.payroll';
+import { ensureSeedFileOnDisk } from '../apps/api/src/common/seed-files';
 
 const prisma = new PrismaClient();
 
@@ -154,15 +155,17 @@ async function main(): Promise<void> {
   }
 
   // ── Super Admin ─────────────────────────────────────────────────────────
+  // Phase 3: the update branch must NOT reset the password or the name.
+  // The seed runs on every API start on Render, so overwriting them here
+  // silently undid every admin edit (name or password) on the next
+  // redeploy/restart — "Super Admin edit does not work". The seed only
+  // ensures the account exists (create branch) and stays a Super Admin.
   const passwordHash = await hash(ADMIN_PASSWORD, { algorithm: Algorithm.Argon2id });
   const admin = await prisma.user.upsert({
     where: { email: ADMIN_EMAIL },
     update: {
-      passwordHash,
       role: Role.SUPER_ADMIN,
       isActive: true,
-      firstName: process.env.SEED_ADMIN_FIRST_NAME ?? 'Super',
-      lastName: process.env.SEED_ADMIN_LAST_NAME ?? 'Admin',
       deletedAt: null,
     },
     create: {
@@ -257,30 +260,79 @@ type SeedStudent = {
  * cover both run shapes: tsx from apps/api (cwd) and the compiled seed
  * (dist/prisma/seed.js, __dirname). Missing asset = skip with a warning,
  * never a failed seed.
+ *
+ * Phase 3 — heal on every run: Render keeps the database across deploys
+ * but wipes the API disk, and the seed runs on every API start. The old
+ * code returned early whenever SchoolSettings.logoFileId was set, so after
+ * the first redeploy the record pointed at a file that no longer existed
+ * and the logo broke for good (404, broken-image box in the UI). Now a
+ * missing file is restored from the seed asset under the SAME storageKey,
+ * so the existing record stays valid. A custom-uploaded logo cannot be
+ * restored from the asset — that case is logged and left for re-upload.
  */
-async function seedSchoolLogo(adminId: string): Promise<void> {
-  const settings = await prisma.schoolSettings.findFirst();
-  if (!settings || settings.logoFileId) return;
+async function readLogoAsset(): Promise<Buffer | null> {
   const assetName = 'qaid-e-azam-model-school-logo.png';
   const candidates = [
     path.join(__dirname, 'seed-assets', assetName),
     path.join(process.cwd(), 'prisma', 'seed-assets', assetName),
     path.join(process.cwd(), '..', '..', 'prisma', 'seed-assets', assetName),
   ];
-  let bytes: Buffer | null = null;
   for (const candidate of candidates) {
     try {
-      bytes = await fs.readFile(candidate);
-      break;
+      return await fs.readFile(candidate);
     } catch {
       // try the next candidate
     }
   }
+  return null;
+}
+
+async function seedSchoolLogo(adminId: string): Promise<void> {
+  const assetName = 'qaid-e-azam-model-school-logo.png';
+  const settings = await prisma.schoolSettings.findFirst();
+  if (!settings) return;
+  const uploadsDir = resolveSeedUploadsDir();
+  if (settings.logoFileId) {
+    const file = await prisma.fileObject.findUnique({ where: { id: settings.logoFileId } });
+    if (!file) {
+      // The record itself is gone — clear the pointer and fall through to
+      // the create flow below so a fresh logo is seeded.
+      await prisma.schoolSettings.update({
+        where: { id: settings.id },
+        data: { logoFileId: null },
+      });
+    } else {
+      const filePath = path.join(uploadsDir, file.storageKey);
+      const existsOnDisk = await fs
+        .access(filePath)
+        .then(() => true)
+        .catch(() => false);
+      if (!existsOnDisk) {
+        if (file.originalName === assetName) {
+          const status = await ensureSeedFileOnDisk(uploadsDir, file.storageKey, async () => {
+            const bytes = await readLogoAsset();
+            if (!bytes) throw new Error('School logo seed asset not found — cannot restore the logo file.');
+            return bytes;
+          });
+          if (status === 'restored') {
+            console.log('  School logo : missing file restored from seed asset');
+          }
+        } else {
+          // A custom-uploaded logo cannot be rebuilt from the seed asset;
+          // warn and leave it — the UI falls back to the GraduationCap mark.
+          console.log(
+            '  School logo : custom logo file is missing on disk — re-upload it in Settings',
+          );
+        }
+      }
+      return;
+    }
+  }
+  const bytes = await readLogoAsset();
   if (!bytes) {
     console.log('  School logo : seed asset not found — logo left unset');
     return;
   }
-  const uploadsDir = resolveSeedUploadsDir();
   const storageKey = `branding/${randomUUID()}-school-logo.png`;
   const filePath = path.join(uploadsDir, storageKey);
   await fs.mkdir(path.dirname(filePath), { recursive: true });
@@ -328,7 +380,8 @@ async function seedModule2(adminId: string): Promise<void> {
   const teacherPasswordHash = await hash('Teacher@123456', { algorithm: Algorithm.Argon2id });
   const teacher = await prisma.user.upsert({
     where: { email: 'teacher@school.local' },
-    update: { passwordHash: teacherPasswordHash, role: Role.TEACHER, isActive: true, deletedAt: null },
+    // Phase 3: create-only password — a re-run must not reset a changed password.
+    update: { role: Role.TEACHER, isActive: true, deletedAt: null },
     create: {
       email: 'teacher@school.local',
       passwordHash: teacherPasswordHash,
@@ -537,7 +590,8 @@ async function seedModule2(adminId: string): Promise<void> {
   const parentPasswordHash = await hash('Parent@123456', { algorithm: Algorithm.Argon2id });
   const parent = await prisma.user.upsert({
     where: { email: 'ahmed.khan@example.com' },
-    update: { passwordHash: parentPasswordHash, role: Role.PARENT, isActive: true, deletedAt: null },
+    // Phase 3: create-only password — a re-run must not reset a changed password.
+    update: { role: Role.PARENT, isActive: true, deletedAt: null },
     create: {
       email: 'ahmed.khan@example.com',
       passwordHash: parentPasswordHash,
@@ -1138,7 +1192,8 @@ async function seedModule6(adminId: string, yearId: string): Promise<void> {
   const makeTeacherUser = async (email: string, firstName: string, lastName: string) =>
     prisma.user.upsert({
       where: { email },
-      update: { passwordHash: teacherPasswordHash, role: Role.TEACHER, isActive: true, deletedAt: null },
+      // Phase 3: create-only password — a re-run must not reset a changed password.
+      update: { role: Role.TEACHER, isActive: true, deletedAt: null },
       create: {
         email,
         passwordHash: teacherPasswordHash,
@@ -1487,6 +1542,29 @@ type SeedExpenseSpec = {
 };
 
 /** Module 7 sample data. Idempotent — every row is looked up first. */
+/**
+ * The seeded October electricity-bill receipt PDF, built from code so the
+ * Phase 3 heal can regenerate it when the disk lost the file.
+ */
+async function buildExpenseReceiptPdf(): Promise<Buffer> {
+  const pdfDoc = await PDFDocument.create();
+  const page = pdfDoc.addPage([420, 300]);
+  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  page.drawText(SCHOOL_NAME, { x: 40, y: 260, size: 14, font: bold });
+  page.drawText('Electricity bill — October 2026', { x: 40, y: 235, size: 12, font });
+  page.drawText('Vendor: City Power & Water Co.', { x: 40, y: 210, size: 11, font });
+  page.drawText('Amount: Rs 450.00', { x: 40, y: 190, size: 11, font });
+  page.drawText('Seed receipt — sample file for the October electricity bill.', {
+    x: 40,
+    y: 160,
+    size: 9,
+    font,
+    color: rgb(0.4, 0.4, 0.4),
+  });
+  return Buffer.from(await pdfDoc.save());
+}
+
 async function seedModule7(adminId: string): Promise<void> {
   const categories = [
     { name: 'Utilities', description: 'Power, water, internet' },
@@ -1547,7 +1625,25 @@ async function seedModule7(adminId: string): Promise<void> {
     const existing = await prisma.expense.findFirst({
       where: { description: spec.description, expenseDate: new Date(spec.expenseDate) },
     });
-    if (existing) continue;
+    if (existing) {
+      // Phase 3: heal the seeded receipt if the disk lost it (Render
+      // redeploy wipes the disk while the DB survives). The PDF is built
+      // from code, so it can always be regenerated under the same key.
+      if (spec.withReceipt && existing.receiptFileId) {
+        const file = await prisma.fileObject.findUnique({ where: { id: existing.receiptFileId } });
+        if (file) {
+          const status = await ensureSeedFileOnDisk(
+            resolveSeedUploadsDir(),
+            file.storageKey,
+            buildExpenseReceiptPdf,
+          );
+          if (status === 'restored') {
+            console.log(`  Module 7    : receipt PDF restored for "${spec.description}"`);
+          }
+        }
+      }
+      continue;
+    }
     const categoryId = categoryIds.get(spec.category)!;
     const vendorId = spec.vendor ? vendorIds.get(spec.vendor)! : null;
     const data: Record<string, unknown> = {
@@ -1578,22 +1674,7 @@ async function seedModule7(adminId: string): Promise<void> {
     // One real receipt PDF (October electricity bill), stored on disk like
     // a real upload so the download endpoint serves a genuine file.
     if (spec.withReceipt) {
-      const pdfDoc = await PDFDocument.create();
-      const page = pdfDoc.addPage([420, 300]);
-      const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
-      const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-      page.drawText(SCHOOL_NAME, { x: 40, y: 260, size: 14, font: bold });
-      page.drawText('Electricity bill — October 2026', { x: 40, y: 235, size: 12, font });
-      page.drawText('Vendor: City Power & Water Co.', { x: 40, y: 210, size: 11, font });
-      page.drawText('Amount: Rs 450.00', { x: 40, y: 190, size: 11, font });
-      page.drawText('Seed receipt — sample file for the October electricity bill.', {
-        x: 40,
-        y: 160,
-        size: 9,
-        font,
-        color: rgb(0.4, 0.4, 0.4),
-      });
-      const bytes = await pdfDoc.save();
+      const bytes = await buildExpenseReceiptPdf();
       const storageKey = `expenses/${created.id}/${randomUUID()}.pdf`;
       const uploadsDir = resolveSeedUploadsDir();
       const filePath = path.join(uploadsDir, storageKey);
@@ -2003,6 +2084,27 @@ type SeedSyllabusSpec = {
 };
 
 /** Module 9 sample data. Idempotent — every row is looked up first. */
+/**
+ * The seeded Class-1 English Term 2 workbook PDF, built from code so the
+ * Phase 3 heal can regenerate it when the disk lost the file.
+ */
+async function buildSyllabusWorkbookPdf(): Promise<Buffer> {
+  const pdfDoc = await PDFDocument.create();
+  const page = pdfDoc.addPage([420, 300]);
+  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  page.drawText(SCHOOL_NAME, { x: 40, y: 260, size: 14, font: bold });
+  page.drawText('Class-1 English — Term 2 workbook', { x: 40, y: 235, size: 12, font });
+  page.drawText('Seed attachment — sample file for the Class-1 English syllabus.', {
+    x: 40,
+    y: 210,
+    size: 9,
+    font,
+    color: rgb(0.4, 0.4, 0.4),
+  });
+  return Buffer.from(await pdfDoc.save());
+}
+
 async function seedModule9(adminId: string): Promise<void> {
   const year = await prisma.academicYear.findFirstOrThrow({ where: { name: '2026-27' } });
   const term2 = await prisma.term.findFirstOrThrow({
@@ -2110,21 +2212,22 @@ async function seedModule9(adminId: string): Promise<void> {
       const existing = await prisma.syllabusAttachment.findFirst({
         where: { syllabusId: syllabus.id, title: 'Term 2 English workbook' },
       });
-      if (!existing) {
-        const pdfDoc = await PDFDocument.create();
-        const page = pdfDoc.addPage([420, 300]);
-        const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
-        const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-        page.drawText(SCHOOL_NAME, { x: 40, y: 260, size: 14, font: bold });
-        page.drawText('Class-1 English — Term 2 workbook', { x: 40, y: 235, size: 12, font });
-        page.drawText('Seed attachment — sample file for the Class-1 English syllabus.', {
-          x: 40,
-          y: 210,
-          size: 9,
-          font,
-          color: rgb(0.4, 0.4, 0.4),
-        });
-        const bytes = await pdfDoc.save();
+      if (existing) {
+        // Phase 3: heal the seeded attachment if the disk lost it (Render
+        // redeploy wipes the disk while the DB survives).
+        const file = await prisma.fileObject.findUnique({ where: { id: existing.fileId } });
+        if (file) {
+          const status = await ensureSeedFileOnDisk(
+            resolveSeedUploadsDir(),
+            file.storageKey,
+            buildSyllabusWorkbookPdf,
+          );
+          if (status === 'restored') {
+            console.log('  Module 9    : attachment PDF restored for "Term 2 English workbook"');
+          }
+        }
+      } else {
+        const bytes = await buildSyllabusWorkbookPdf();
         const storageKey = `syllabus/${syllabus.id}/${randomUUID()}.pdf`;
         const uploadsDir = resolveSeedUploadsDir();
         const filePath = path.join(uploadsDir, storageKey);
@@ -2187,7 +2290,8 @@ async function seedModule10(adminId: string): Promise<void> {
     const passwordHash = await hash('Student@123456', { algorithm: Algorithm.Argon2id });
     const user = await prisma.user.upsert({
       where: { email: spec.email },
-      update: { passwordHash, role: Role.STUDENT, isActive: true, deletedAt: null },
+      // Phase 3: create-only password — a re-run must not reset a changed password.
+      update: { role: Role.STUDENT, isActive: true, deletedAt: null },
       create: {
         email: spec.email,
         passwordHash,

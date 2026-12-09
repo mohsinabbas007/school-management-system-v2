@@ -263,7 +263,13 @@ export default function UsersPage() {
                                 </Button>
                               </>
                             ) : (
-                              <Button variant="ghost" size="sm" onClick={() => setConfirmDeactivate(u.id)}>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setConfirmDeactivate(u.id)}
+                                disabled={u.id === user?.id}
+                                title={u.id === user?.id ? 'You cannot deactivate your own account' : undefined}
+                              >
                                 <UserX className="size-4" /> Deactivate
                               </Button>
                             )
@@ -396,6 +402,8 @@ function EditUserForm({
   onCancel: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
+  const { user: currentUser, logout } = useAuth();
+  const isSelf = currentUser?.id === user.id;
   const {
     register,
     handleSubmit,
@@ -415,6 +423,19 @@ function EditUserForm({
         role: values.role,
         ...(values.password ? { password: values.password } : {}),
       });
+      // Phase 3: changing your own password revokes your own refresh
+      // tokens (server-side), so the session ends on the next refresh
+      // with a confusing "session expired" error. Log out cleanly now
+      // instead, with a message on the login page.
+      if (isSelf && values.password) {
+        try {
+          sessionStorage.setItem('sms-password-changed', '1');
+        } catch {
+          // Storage unavailable — the logout below still happens.
+        }
+        await logout();
+        return;
+      }
       onDone(`Updated ${updated.firstName} ${updated.lastName}.`);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Could not update the user.');
@@ -451,8 +472,10 @@ function EditUserForm({
           </Field>
           <Field label="Role" error={errors.role?.message}>
             <select
-              className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+              className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm disabled:cursor-not-allowed disabled:opacity-60"
               {...register('role')}
+              disabled={isSelf}
+              title={isSelf ? 'You cannot change your own role' : undefined}
             >
               {ROLES.map((r) => (
                 <option key={r} value={r}>
@@ -460,6 +483,9 @@ function EditUserForm({
                 </option>
               ))}
             </select>
+            {isSelf && (
+              <p className="text-xs text-muted-foreground">You cannot change your own role.</p>
+            )}
           </Field>
           <Field label="New password (optional)" error={errors.password?.message}>
             <Input type="password" {...register('password')} placeholder="Leave blank to keep current" />

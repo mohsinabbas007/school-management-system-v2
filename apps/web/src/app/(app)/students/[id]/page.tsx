@@ -299,7 +299,7 @@ export default function StudentDetailPage() {
                 </div>
               )}
             </div>
-            <dl className="grid flex-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+            <dl className="grid min-w-0 flex-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
             <Detail label="Admission number" value={student.admissionNo} />
             <Detail label="Full name" value={`${student.firstName} ${student.lastName}`} />
             <Detail label="Date of birth" value={student.dateOfBirth} />
@@ -638,9 +638,9 @@ export default function StudentDetailPage() {
 
 function Detail({ label, value }: { label: string; value: string }) {
   return (
-    <div>
+    <div className="min-w-0">
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className="font-medium">{value}</dd>
+      <dd className="break-words font-medium">{value}</dd>
     </div>
   );
 }

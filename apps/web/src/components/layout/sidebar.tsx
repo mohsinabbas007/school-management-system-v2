@@ -5,8 +5,8 @@ import { usePathname } from 'next/navigation';
 import { Award, BookOpen, Briefcase, CalendarCheck, ChevronsLeft, ChevronsRight, ClipboardList, Clock, GraduationCap, LayoutDashboard, LogOut, Package, Palmtree, Receipt, School, Settings, Users, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { SchoolLogo } from '@/components/ui/school-logo';
 import { roleLabel, useAuth } from '@/lib/auth-context';
-import { useSchoolLogo } from '@/lib/settings-context';
 
 interface SidebarProps {
   collapsed: boolean;
@@ -71,7 +71,6 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
 export function Sidebar({ collapsed, onToggle, schoolName, mobileOpen, onCloseMobile }: SidebarProps) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
-  const logoUrl = useSchoolLogo();
 
   const visibleGroups = NAV_GROUPS.map((group) => ({
     ...group,
@@ -81,15 +80,13 @@ export function Sidebar({ collapsed, onToggle, schoolName, mobileOpen, onCloseMo
   const content = (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       <div className="flex h-16 items-center gap-2 border-b border-white/10 px-4">
-        {logoUrl ? (
-          <img src={logoUrl} alt="School logo" className="size-9 shrink-0 rounded-lg bg-white object-contain p-0.5" />
-        ) : (
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
-            <GraduationCap className="size-5" />
-          </span>
-        )}
+        <SchoolLogo
+          imgClassName="size-9 shrink-0 rounded-lg bg-white object-contain p-0.5"
+          fallbackWrapperClassName="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground"
+          iconClassName="size-5"
+        />
         {!collapsed && (
-          <span className="truncate text-base font-semibold leading-tight" title={schoolName}>
+          <span className="min-w-0 truncate text-base font-semibold leading-tight" title={schoolName}>
             {schoolName}
           </span>
         )}

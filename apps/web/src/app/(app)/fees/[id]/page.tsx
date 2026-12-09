@@ -275,7 +275,7 @@ export default function InvoiceDetailPage() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
+        <Card className="min-w-0 lg:col-span-2">
           <CardHeader>
             <CardTitle>Line items</CardTitle>
             <CardDescription>
@@ -402,7 +402,7 @@ export default function InvoiceDetailPage() {
           </CardContent>
         </Card>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           {canManage && !isVoid && !isPaid && (
             <Card className="no-print">
               <CardHeader>

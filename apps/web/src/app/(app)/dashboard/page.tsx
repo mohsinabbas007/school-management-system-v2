@@ -56,7 +56,7 @@ function StatCard({
   icon: typeof Users;
 }) {
   return (
-    <Card className="overflow-hidden">
+    <Card className="min-w-0 overflow-hidden">
       <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
         <CardTitle className="text-sm font-medium">{label}</CardTitle>
         <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent">
@@ -64,7 +64,7 @@ function StatCard({
         </span>
       </CardHeader>
       <CardContent>
-        <p className="text-2xl font-bold tracking-tight">{value}</p>
+        <p className="break-words text-2xl font-bold tracking-tight">{value}</p>
         <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
       </CardContent>
     </Card>
@@ -356,7 +356,7 @@ export default function DashboardPage() {
       {/* Charts — finance staff get income vs expenses; everyone with a trend gets it. */}
       <div className="grid gap-4 lg:grid-cols-2">
         {summary.incomeVsExpenses && (
-          <Card>
+          <Card className="min-w-0">
             <CardHeader>
               <CardTitle>Income vs. expenses</CardTitle>
               <CardDescription>
@@ -370,7 +370,7 @@ export default function DashboardPage() {
             </CardContent>
           </Card>
         )}
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle>Attendance trend</CardTitle>
             <CardDescription>
@@ -394,7 +394,7 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
         {summary.resultsDistribution && (
-          <Card>
+          <Card className="min-w-0">
             <CardHeader>
               <CardTitle>Results distribution</CardTitle>
               <CardDescription>
@@ -416,7 +416,7 @@ export default function DashboardPage() {
       {(summary.todayStudentAttendance || summary.todayTeacherAttendance) && (
         <div className="grid gap-4 lg:grid-cols-2">
           {summary.todayStudentAttendance && (
-            <Card>
+            <Card className="min-w-0">
               <CardHeader>
                 <CardTitle>Today’s student attendance</CardTitle>
                 <CardDescription>
@@ -446,7 +446,7 @@ export default function DashboardPage() {
             </Card>
           )}
           {summary.todayTeacherAttendance && (
-            <Card>
+            <Card className="min-w-0">
               <CardHeader>
                 <CardTitle>Today’s teacher attendance</CardTitle>
                 <CardDescription>
@@ -491,7 +491,7 @@ export default function DashboardPage() {
                 <span className="font-medium">
                   {c.className} {c.sectionName}
                 </span>
-                <span className="text-muted-foreground">{c.studentCount} students</span>
+                <span className="min-w-0 break-words text-muted-foreground">{c.studentCount} students</span>
                 <span className="text-muted-foreground">
                   Today: {c.todayAttendance?.present ?? 0} present,{' '}
                   {c.todayAttendance?.unmarked ?? 0} unmarked
@@ -616,7 +616,7 @@ export default function DashboardPage() {
 
         </div>
 
-        <aside className="space-y-6">
+        <aside className="min-w-0 space-y-6">
           {summary.notifications.length > 0 && (
             <Card>
               <CardHeader className="pb-3">
@@ -642,10 +642,10 @@ export default function DashboardPage() {
           <CardContent className="space-y-2">
             {summary.activity.map((item) => (
               <div key={item.id} className="flex items-start gap-3 text-sm">
-                <span className="rounded bg-muted px-2 py-0.5 font-mono text-xs">
+                <span className="shrink-0 rounded bg-muted px-2 py-0.5 font-mono text-xs">
                   {item.action}
                 </span>
-                <span className="text-muted-foreground">
+                <span className="min-w-0 break-words text-muted-foreground">
                   {item.entityType}
                   {item.actorName ? ` · by ${item.actorName}` : ''} ·{' '}
                   {new Date(item.createdAt).toLocaleString()}

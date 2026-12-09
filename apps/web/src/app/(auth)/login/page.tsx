@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertTriangle, Loader2, Lock } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Loader2, Lock } from 'lucide-react';
 import { loginSchema, type LoginInput } from '@sms/shared';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -13,14 +13,28 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth, isApiError } from '@/lib/auth-context';
-import { useSchoolLogo, useSchoolName } from '@/lib/settings-context';
+import { useSchoolName } from '@/lib/settings-context';
+import { SchoolLogo } from '@/components/ui/school-logo';
 
 export default function LoginPage() {
   const { user, loading: authLoading, login } = useAuth();
   const router = useRouter();
   const schoolName = useSchoolName();
-  const logoUrl = useSchoolLogo();
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // Phase 3: after changing your own password in Users you are logged out
+  // cleanly and sent here — explain why instead of a bare login form.
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem('sms-password-changed') === '1') {
+        sessionStorage.removeItem('sms-password-changed');
+        setNotice('Your password was changed. Please log in again with your new password.');
+      }
+    } catch {
+      // Storage unavailable — plain login form.
+    }
+  }, []);
 
   const {
     register,
@@ -50,7 +64,7 @@ export default function LoginPage() {
 
   if (authLoading) {
     return (
-      <Card>
+      <Card className="shadow-raised">
         <CardContent className="flex items-center justify-center py-16">
           <Loader2 className="size-6 animate-spin text-muted-foreground" role="status" aria-label="Loading" />
         </CardContent>
@@ -59,11 +73,13 @@ export default function LoginPage() {
   }
 
   return (
-    <Card>
+    <Card className="shadow-raised">
       <CardHeader className="space-y-1">
-        {logoUrl && (
-          <img src={logoUrl} alt="School logo" className="mb-1 size-16 rounded-xl border bg-white object-contain p-1" />
-        )}
+        <SchoolLogo
+          imgClassName="mb-1 size-16 rounded-xl border bg-white object-contain p-1"
+          fallbackWrapperClassName="mb-1 flex size-16 items-center justify-center rounded-xl border bg-accent text-accent-foreground"
+          iconClassName="size-8"
+        />
         <CardTitle className="text-2xl">Welcome back</CardTitle>
         <CardDescription>
           Sign in to {schoolName} with your school email and password.
@@ -71,6 +87,12 @@ export default function LoginPage() {
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+          {notice && (
+            <Alert variant="success">
+              <CheckCircle2 className="size-4" />
+              <AlertDescription>{notice}</AlertDescription>
+            </Alert>
+          )}
           {error && (
             <Alert variant="destructive">
               <AlertTriangle className="size-4" />
