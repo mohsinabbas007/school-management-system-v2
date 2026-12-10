@@ -10,6 +10,8 @@ import {
   ComposedChart,
   Legend,
   Line,
+  Pie,
+  PieChart,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -213,5 +215,100 @@ export function ResultsDistributionChart({ data }: { data: DashboardResultsDistr
         </BarChart>
       </ResponsiveContainer>
     </div>
+  );
+}
+
+/**
+ * Phase 10 — generic donut (fee collection status, attendance split).
+ * Slices are fixed hues that read in light and dark mode; the centre
+ * carries the headline figure and the legend lists every slice with its
+ * formatted value. Zero-total data renders an honest empty state.
+ */
+export function DonutChart({
+  slices,
+  centerValue,
+  centerLabel,
+  formatValue,
+}: {
+  slices: { name: string; value: number; fill: string }[];
+  centerValue: string;
+  centerLabel: string;
+  formatValue: (value: number) => string;
+}) {
+  const total = slices.reduce((sum, s) => sum + s.value, 0);
+  if (total <= 0) {
+    return (
+      <p className="flex h-56 items-center justify-center text-sm text-muted-foreground">
+        No data yet.
+      </p>
+    );
+  }
+  return (
+    <div>
+      <div className="relative mx-auto h-52 w-full max-w-[260px]">
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart>
+            <Pie
+              data={slices}
+              dataKey="value"
+              nameKey="name"
+              innerRadius="64%"
+              outerRadius="90%"
+              paddingAngle={2}
+              strokeWidth={0}
+            >
+              {slices.map((s) => (
+                <Cell key={s.name} fill={s.fill} />
+              ))}
+            </Pie>
+            <Tooltip
+              content={
+                <ChartTooltip formatter={(e) => formatValue(Number(e.value ?? 0))} />
+              }
+            />
+          </PieChart>
+        </ResponsiveContainer>
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+          <span className="text-2xl font-extrabold tracking-tight">{centerValue}</span>
+          <span className="max-w-[120px] text-center text-xs text-muted-foreground">{centerLabel}</span>
+        </div>
+      </div>
+      <ul className="mt-2 space-y-1.5">
+        {slices.map((s) => (
+          <li key={s.name} className="flex items-center gap-2 text-sm">
+            <span aria-hidden="true" className="size-2.5 shrink-0 rounded-sm" style={{ backgroundColor: s.fill }} />
+            <span className="text-muted-foreground">{s.name}</span>
+            <span className="ml-auto font-medium">{formatValue(s.value)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * Phase 10 — tiny bar sparkline for the wide banner cards (monthly
+ * income). Pure SVG, no chart library needed at this size.
+ */
+export function MiniBars({ values, className }: { values: number[]; className?: string }) {
+  const max = Math.max(...values, 1);
+  return (
+    <svg viewBox="0 0 120 40" className={className} aria-hidden="true">
+      {values.map((v, i) => {
+        const h = Math.max(2, (v / max) * 36);
+        return (
+          <rect
+            key={i}
+            x={i * 10 + 1}
+            y={40 - h}
+            width={7}
+            height={h}
+            rx={2}
+            fill="currentColor"
+            opacity={0.45 + (0.45 * v) / max}
+          />
+        );
+      })}
+    </svg>
   );
 }

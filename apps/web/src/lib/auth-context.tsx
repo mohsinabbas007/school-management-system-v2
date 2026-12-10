@@ -10,7 +10,7 @@ export type AuthUser = AuthResponse['user'];
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<AuthUser>;
+  login: (email: string, password: string, rememberMe?: boolean) => Promise<AuthUser>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -53,11 +53,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(async (email: string, password: string): Promise<AuthUser> => {
-    const result = await api.login(email, password);
-    setUser(result.user);
-    return result.user;
-  }, []);
+  const login = useCallback(
+    async (email: string, password: string, rememberMe = true): Promise<AuthUser> => {
+      const result = await api.login(email, password, rememberMe);
+      setUser(result.user);
+      return result.user;
+    },
+    [],
+  );
 
   const refreshUser = useCallback(async () => {
     const current = await api.me();

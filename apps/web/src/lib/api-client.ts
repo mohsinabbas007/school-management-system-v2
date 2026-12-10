@@ -462,7 +462,13 @@ export class ApiClient {
       if (isTimeoutError(err)) throw timeoutError();
       throw err;
     }
-    if (res.status === 401 && retry && this.accessToken) {
+    // Phase 10 — a 401 retries through one silent refresh even when
+    // there is no access token in memory yet: after a reload the token
+    // is gone until the AuthProvider's mount refresh resolves, and a
+    // protected fetch that races it must not fail outright — it refreshes
+    // and retries instead of showing "session expired". The refresh call
+    // itself runs with retry=false, so this cannot loop.
+    if (res.status === 401 && retry) {
       try {
         const refreshed = await this.refresh();
         this.accessToken = refreshed.accessToken;
@@ -515,7 +521,7 @@ export class ApiClient {
       if (isTimeoutError(err)) throw timeoutError();
       throw err;
     }
-    if (res.status === 401 && retry && this.accessToken) {
+    if (res.status === 401 && retry) {
       try {
         const refreshed = await this.refresh();
         this.accessToken = refreshed.accessToken;
@@ -551,7 +557,7 @@ export class ApiClient {
       if (isTimeoutError(err)) throw timeoutError();
       throw err;
     }
-    if (res.status === 401 && retry && this.accessToken) {
+    if (res.status === 401 && retry) {
       try {
         const refreshed = await this.refresh();
         this.accessToken = refreshed.accessToken;
@@ -587,8 +593,13 @@ export class ApiClient {
 
   // ── Auth ────────────────────────────────────────────────────────────────
 
-  async login(email: string, password: string): Promise<AuthResponse> {
-    const result = await this.request<AuthResponse>('/auth/login', 'POST', { email, password }, false);
+  async login(email: string, password: string, rememberMe = true): Promise<AuthResponse> {
+    const result = await this.request<AuthResponse>(
+      '/auth/login',
+      'POST',
+      { email, password, rememberMe },
+      false,
+    );
     this.accessToken = result.accessToken;
     return result;
   }

@@ -36,7 +36,7 @@ export class AuthController {
   @ApiResponse({ status: 401, description: 'Invalid credentials or deactivated account' })
   async login(@Body() dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const { result, refreshRaw } = await this.authService.login(dto, requestContext(req));
-    this.setRefreshCookie(res, refreshRaw);
+    this.setRefreshCookie(res, refreshRaw, dto.rememberMe !== false);
     return result;
   }
 
@@ -51,8 +51,8 @@ export class AuthController {
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const presented = this.readRefreshCookie(req);
     if (!presented) throw new UnauthorizedException('Missing refresh token');
-    const { result, refreshRaw } = await this.authService.refresh(presented, requestContext(req));
-    this.setRefreshCookie(res, refreshRaw);
+    const { result, refreshRaw } = await this.authService.refresh(presented.value, requestContext(req));
+    this.setRefreshCookie(res, refreshRaw, presented.rememberMe);
     return result;
   }
 
@@ -61,7 +61,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Log out this device (revokes the refresh-token family)' })
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    await this.authService.logout(this.readRefreshCookie(req), requestContext(req));
+    await this.authService.logout(this.readRefreshCookie(req)?.value, requestContext(req));
     this.clearRefreshCookie(res);
     return { message: 'Logged out' };
   }
@@ -113,36 +113,105 @@ export class AuthController {
   }
 
   // ── Refresh cookie ────────────────────────────────────────────────────────
-  // httpOnly + Secure (prod) + SameSite=Lax, scoped to the auth path so the
-  // browser only sends it to auth endpoints (architecture §15).
+  // httpOnly + Secure (prod) + path-scoped to the auth endpoints, so the
+  // browser only sends it to /api/v1/auth/* (architecture §15).
+  //
+  // Phase 10 — the refresh bug. The cookie used to be SameSite=Lax, which
+  // is only ever sent with same-site requests and top-level navigations.
+  // The web app and the API run on different origins — on Render they are
+  // different sites (sms-mohsin-school-web.onrender.com vs
+  // sms-mohsin-school-api.onrender.com; onrender.com is on the Public
+  // Suffix List) — so a Lax cookie was never sent with the cross-site
+  // fetch to POST /auth/refresh, and was not even stored by the browser
+  // in that context. Every page reload therefore looked logged-out and
+  // the user landed back on the login page. Locally the bug never showed:
+  // localhost:3000 → localhost:3001 is same-site, so Lax worked there.
+  // Fix: in production the cookie is SameSite=None; Secure (a None cookie
+  // is only accepted with Secure, and Render is HTTPS). In development
+  // the default stays Lax + non-secure, which is correct for same-site
+  // localhost. Both knobs are env-overridable so a cross-site local
+  // setup (or a Playwright proof) can force the production behaviour:
+  // REFRESH_COOKIE_SAMESITE=none|lax, REFRESH_COOKIE_SECURE=true|false.
+  // No render.yaml change is needed — NODE_ENV=production already
+  // selects the cross-site behaviour on Render.
+  //
+  // Phase 10 — "Remember me". A remembered session keeps the persistent
+  // cookie (30 days, Max-Age set); an unremembered session keeps a
+  // browser-session cookie (no Max-Age) that dies when the browser
+  // closes. The choice is encoded in the cookie NAME, so a refresh
+  // re-sets the same kind it read — no schema change is needed, and
+  // logging in with the other choice clears the stale cookie.
 
-  private refreshCookieName(): string {
+  private refreshCookieBaseName(): string {
     return this.config.get<string>('REFRESH_COOKIE_NAME', 'sms_refresh_token');
   }
 
-  private refreshCookieOptions(): { httpOnly: boolean; secure: boolean; sameSite: 'lax'; path: string; maxAge: number } {
-    const prefix = this.config.get<string>('API_PREFIX', '/api/v1');
-    return {
-      httpOnly: true,
-      secure: this.config.get<string>('NODE_ENV') === 'production',
-      sameSite: 'lax',
-      path: `${prefix}/auth`,
-      maxAge: this.config.get<number>('JWT_REFRESH_TTL_SECONDS', 2592000) * 1000,
-    };
+  private refreshCookieName(rememberMe: boolean): string {
+    return rememberMe ? this.refreshCookieBaseName() : `${this.refreshCookieBaseName()}_session`;
   }
 
-  private setRefreshCookie(res: Response, raw: string): void {
-    res.cookie(this.refreshCookieName(), raw, this.refreshCookieOptions());
+  private refreshCookieOptions(rememberMe: boolean): {
+    httpOnly: boolean;
+    secure: boolean;
+    sameSite: 'lax' | 'none';
+    path: string;
+    maxAge?: number;
+  } {
+    const prefix = this.config.get<string>('API_PREFIX', '/api/v1');
+    const isProd = this.config.get<string>('NODE_ENV') === 'production';
+    const sameSiteRaw = this.config.get<string>('REFRESH_COOKIE_SAMESITE', isProd ? 'none' : 'lax');
+    const sameSite = sameSiteRaw === 'none' ? 'none' : 'lax';
+    const secureRaw = this.config.get<string>(
+      'REFRESH_COOKIE_SECURE',
+      isProd ? 'true' : 'false',
+    );
+    const secure = secureRaw === 'true';
+    const options: {
+      httpOnly: boolean;
+      secure: boolean;
+      sameSite: 'lax' | 'none';
+      path: string;
+      maxAge?: number;
+    } = {
+      httpOnly: true,
+      secure,
+      sameSite,
+      path: `${prefix}/auth`,
+    };
+    // Persistent cookie only for remembered sessions; without maxAge
+    // Express sets a browser-session cookie.
+    if (rememberMe) {
+      options.maxAge = this.config.get<number>('JWT_REFRESH_TTL_SECONDS', 2592000) * 1000;
+    }
+    return options;
+  }
+
+  private setRefreshCookie(res: Response, raw: string, rememberMe: boolean): void {
+    res.cookie(this.refreshCookieName(rememberMe), raw, this.refreshCookieOptions(rememberMe));
+    // Never leave the other kind lying around: the reader prefers the
+    // persistent cookie, so a stale one would win over the fresh choice.
+    res.clearCookie(this.refreshCookieName(!rememberMe), {
+      ...this.refreshCookieOptions(!rememberMe),
+      maxAge: 0,
+    });
   }
 
   private clearRefreshCookie(res: Response): void {
-    res.clearCookie(this.refreshCookieName(), { ...this.refreshCookieOptions(), maxAge: 0 });
+    for (const rememberMe of [true, false]) {
+      res.clearCookie(this.refreshCookieName(rememberMe), {
+        ...this.refreshCookieOptions(rememberMe),
+        maxAge: 0,
+      });
+    }
   }
 
-  private readRefreshCookie(req: Request): string | undefined {
+  private readRefreshCookie(req: Request): { value: string; rememberMe: boolean } | undefined {
     const cookies = (req as Request & { cookies?: Record<string, string> }).cookies;
-    const value = cookies?.[this.refreshCookieName()];
-    return typeof value === 'string' && value.length > 0 ? value : undefined;
+    for (const rememberMe of [true, false]) {
+      const value = cookies?.[this.refreshCookieName(rememberMe)];
+      if (typeof value === 'string' && value.length > 0) return { value, rememberMe };
+    }
+    return undefined;
   }
 }
 

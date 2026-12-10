@@ -531,6 +531,25 @@ describe('Dashboard (e2e)', () => {
         status: 'OPEN',
       },
     });
+
+    // Phase 10 — published Mid-Term date sheet: one sitting tomorrow
+    // (Grade 1 English, 09:00–11:00, Room 1, Teacher1 invigilating).
+    const dateSheet = await prisma.dateSheet.create({
+      data: { examId: midterm.id, status: 'PUBLISHED', createdById: adminUser.id },
+    });
+    await prisma.dateSheetRow.create({
+      data: {
+        dateSheetId: dateSheet.id,
+        classId: grade1Id,
+        subjectId: english.id,
+        date: new Date(`${addDays(today, 1)}T00:00:00.000Z`),
+        startTime: '09:00',
+        endTime: '11:00',
+        room: 'Room 1',
+        invigilatorId: profile.id,
+        createdById: adminUser.id,
+      },
+    });
     await prisma.examSubject.create({
       data: { examId: classTest.id, subjectId: english.id, maxMarks: 100 },
     });
@@ -599,8 +618,11 @@ describe('Dashboard (e2e)', () => {
     expect(body.totals).toMatchObject({
       students: 3,
       teachers: 1,
+      classes: 2,
+      subjects: 1,
       feesCollectedMonthMinor: 21000,
       feesPendingMinor: 24000,
+      feesOverdueMinor: 15000,
       expensesMonthMinor: 50000,
       defaulterCount: 1,
     });
@@ -628,6 +650,36 @@ describe('Dashboard (e2e)', () => {
       { grade: 'A+', count: 1 },
       { grade: 'F', count: 1 },
     ]);
+    // Phase 10 widgets: top classes, upcoming sittings, recent payments.
+    expect(body.topClasses).toEqual([
+      {
+        classId: grade1Id,
+        className: 'Grade 1',
+        averagePercent: 61.83,
+        passCount: 1,
+        studentCount: 2,
+      },
+    ]);
+    expect(body.upcomingDateSheet).toEqual([
+      {
+        examId: expect.any(String),
+        examName: 'Mid-Term Examination',
+        subjectName: 'English',
+        className: 'Grade 1',
+        date: addDays(today, 1),
+        startTime: '09:00',
+        endTime: '11:00',
+        room: 'Room 1',
+        invigilatorName: expect.any(String),
+      },
+    ]);
+    expect(body.recentPayments).toHaveLength(2);
+    expect(body.recentPayments).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ studentName: 'Ayesha Khan', amountMinor: 6000, method: 'CASH' }),
+        expect.objectContaining({ studentName: 'Bilal Ahmed', amountMinor: 15000, method: 'CASH' }),
+      ]),
+    );
     // The setup itself writes audit rows (admissions, marking), so the
     // feed holds more than the two rows seeded directly — both must appear.
     expect(body.activity.length).toBeGreaterThanOrEqual(2);
@@ -665,7 +717,16 @@ describe('Dashboard (e2e)', () => {
     expect(body.totals.teachers).toBeNull();
     expect(body.totals.feesCollectedMonthMinor).toBe(21000);
     expect(body.totals.feesPendingMinor).toBe(24000);
+    expect(body.totals.feesOverdueMinor).toBe(15000);
     expect(body.resultsDistribution).toBeNull();
+    expect(body.topClasses).toBeNull();
+    expect(body.upcomingDateSheet).toHaveLength(1);
+    expect(body.upcomingDateSheet[0]).toMatchObject({
+      examName: 'Mid-Term Examination',
+      subjectName: 'English',
+      className: 'Grade 1',
+    });
+    expect(body.recentPayments).toHaveLength(2);
     expect(body.finance).toMatchObject({
       collectionsTodayMinor: 21000,
       collectionsMonthMinor: 21000,
@@ -716,6 +777,21 @@ describe('Dashboard (e2e)', () => {
     const kinds = body.notifications.map((n: { kind: string }) => n.kind);
     expect(kinds).toEqual(expect.arrayContaining(['pending-marking', 'leave']));
     expect(kinds).not.toContain('unmarked-attendance');
+    // Phase 10: teacher sees top classes + sittings for their own classes only.
+    expect(body.topClasses).toHaveLength(1);
+    expect(body.topClasses[0]).toMatchObject({
+      className: 'Grade 1',
+      averagePercent: 61.83,
+      passCount: 1,
+      studentCount: 2,
+    });
+    expect(body.upcomingDateSheet).toHaveLength(1);
+    expect(body.upcomingDateSheet[0]).toMatchObject({
+      className: 'Grade 1',
+      subjectName: 'English',
+      date: addDays(today, 1),
+    });
+    expect(body.recentPayments).toBeNull();
   });
 
   it('a teacher with no classes sees empty classes and no notifications about registers', async () => {
@@ -723,6 +799,9 @@ describe('Dashboard (e2e)', () => {
     expect(res.body.myClasses).toEqual([]);
     expect(res.body.todayStudentAttendance.total).toBe(0);
     expect(res.body.notifications).toEqual([]);
+    expect(res.body.topClasses).toEqual([]);
+    expect(res.body.upcomingDateSheet).toEqual([]);
+    expect(res.body.recentPayments).toBeNull();
   });
 
   // ── Student ─────────────────────────────────────────────────────────────
@@ -756,6 +835,15 @@ describe('Dashboard (e2e)', () => {
     const kinds = body.notifications.map((n: { kind: string }) => n.kind);
     expect(kinds).toEqual(expect.arrayContaining(['fees-due', 'upcoming-test']));
     expect(body.children).toBeNull();
+    // Phase 10: student sees only their own class's sittings, no rankings or payments.
+    expect(body.topClasses).toBeNull();
+    expect(body.recentPayments).toBeNull();
+    expect(body.upcomingDateSheet).toHaveLength(1);
+    expect(body.upcomingDateSheet[0]).toMatchObject({
+      className: 'Grade 1',
+      subjectName: 'English',
+      date: addDays(today, 1),
+    });
   });
 
   // ── Parent ──────────────────────────────────────────────────────────────
@@ -776,6 +864,14 @@ describe('Dashboard (e2e)', () => {
     expect(body.resultsDistribution).toBeNull();
     expect(body.myOverview).toBeNull();
     expect(body.todayStudentAttendance.total).toBe(1);
+    // Phase 10: parent sees only their child's class's sittings.
+    expect(body.topClasses).toBeNull();
+    expect(body.recentPayments).toBeNull();
+    expect(body.upcomingDateSheet).toHaveLength(1);
+    expect(body.upcomingDateSheet[0]).toMatchObject({
+      className: 'Grade 1',
+      subjectName: 'English',
+    });
   });
 
   // ── Chart endpoint ──────────────────────────────────────────────────────

@@ -7,10 +7,13 @@ import type {
   DashboardFinance,
   DashboardNotification,
   DashboardQuickAction,
+  DashboardRecentPayment,
   DashboardResultsDistribution,
   DashboardStudentOverview,
   DashboardSummary,
   DashboardTeacherClass,
+  DashboardTopClass,
+  DashboardUpcomingDateSheetRow,
   DashboardUpcomingTest,
   IncomeVsExpensesChart,
   Role,
@@ -193,6 +196,17 @@ export class DashboardService {
         ? await this.resultsDistribution(year.id, teacherClassIds)
         : null;
 
+    // Phase 10 widgets: top classes (same exam/scope as the distribution),
+    // upcoming published exam sittings (every role, scoped inside), and
+    // the latest fee payments (finance staff only).
+    const [topClasses, upcomingDateSheet, recentPayments] = await Promise.all([
+      isAdmin || role === 'TEACHER'
+        ? this.topClasses(year.id, teacherClassIds)
+        : Promise.resolve(null),
+      this.upcomingDateSheet(actor, year.id, today, teacherClassIds, ownStudentIds),
+      isFinance ? this.recentPayments() : Promise.resolve(null),
+    ]);
+
     // Pending mark entry is computed once for teachers and shared by the
     // notifications and the my-classes section.
     const pendingEntries =
@@ -248,8 +262,17 @@ export class DashboardService {
         teachers: isAdmin
           ? await this.prisma.staffProfile.count({ where: { deletedAt: null } })
           : null,
+        classes: isAdmin
+          ? await this.prisma.class.count({
+              where: { academicYearId: year.id, deletedAt: null },
+            })
+          : null,
+        subjects: isAdmin
+          ? await this.prisma.subject.count({ where: { deletedAt: null } })
+          : null,
         feesCollectedMonthMinor: financeFigures?.collectedMonthMinor ?? null,
         feesPendingMinor: financeFigures?.outstandingMinor ?? null,
+        feesOverdueMinor: financeFigures?.overdueMinor ?? null,
         expensesMonthMinor: financeFigures?.expensesMonthMinor ?? null,
         defaulterCount: financeFigures?.defaulterCount ?? null,
       },
@@ -258,6 +281,9 @@ export class DashboardService {
       incomeVsExpenses,
       attendanceTrend,
       resultsDistribution,
+      topClasses,
+      upcomingDateSheet,
+      recentPayments,
       activity,
       notifications,
       quickActions: quickActionsFor(role),
@@ -584,6 +610,149 @@ export class DashboardService {
       ...passFailCounts(parsed, PASS_PERCENT),
       passPercent: PASS_PERCENT,
     };
+  }
+
+  // ── Phase 10 widgets ──────────────────────────────────────────────────
+
+  /**
+   * Top classes by average % in the latest published exam (top 5).
+   * Same exam and scoping as resultsDistribution: whole school for
+   * admins, own classes for teachers. A class appears only when it has
+   * published results in that exam.
+   */
+  private async topClasses(
+    academicYearId: string,
+    teacherClassIds: string[] | null,
+  ): Promise<DashboardTopClass[]> {
+    const exam = await this.prisma.exam.findFirst({
+      where: { academicYearId, status: 'PUBLISHED' },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true },
+    });
+    if (!exam) return [];
+    const results = await this.prisma.result.findMany({
+      where: {
+        examId: exam.id,
+        ...(teacherClassIds ? { enrollment: { classId: { in: teacherClassIds } } } : {}),
+      },
+      select: {
+        percent: true,
+        enrollment: { select: { class: { select: { id: true, name: true } } } },
+      },
+    });
+    const byClass = new Map<
+      string,
+      { className: string; percents: { percent: number }[] }
+    >();
+    for (const r of results) {
+      const cls = r.enrollment.class;
+      const entry = byClass.get(cls.id) ?? { className: cls.name, percents: [] };
+      entry.percents.push({ percent: Number(r.percent) });
+      byClass.set(cls.id, entry);
+    }
+    return [...byClass.entries()]
+      .map(([classId, entry]) => ({
+        classId,
+        className: entry.className,
+        averagePercent: averagePercent(entry.percents) ?? 0,
+        passCount: passFailCounts(entry.percents).passCount,
+        studentCount: entry.percents.length,
+      }))
+      .sort((a, b) => b.averagePercent - a.averagePercent)
+      .slice(0, 5);
+  }
+
+  /**
+   * Next published exam sittings (today onwards, next 5, chronological).
+   * Scoped per role: admins/accountant see the whole school, a teacher
+   * sees their own classes plus rows they invigilate, a student/parent
+   * sees only their (children's) class. Draft sheets never appear.
+   */
+  private async upcomingDateSheet(
+    actor: AuthenticatedUser,
+    academicYearId: string,
+    today: string,
+    teacherClassIds: string[] | null,
+    ownStudentIds: string[] | null,
+  ): Promise<DashboardUpcomingDateSheetRow[]> {
+    let classIds: string[] | null = null;
+    if (actor.role === 'TEACHER') {
+      classIds = teacherClassIds ?? [];
+    } else if (ownStudentIds !== null) {
+      if (ownStudentIds.length === 0) return [];
+      const enrolments = await this.prisma.enrollment.findMany({
+        where: { studentId: { in: ownStudentIds }, academicYearId },
+        select: { classId: true },
+      });
+      classIds = [...new Set(enrolments.map((e) => e.classId))];
+      if (classIds.length === 0) return [];
+    }
+    const rows = await this.prisma.dateSheetRow.findMany({
+      where: {
+        date: { gte: new Date(`${today}T00:00:00.000Z`) },
+        dateSheet: { status: 'PUBLISHED', exam: { academicYearId } },
+        ...(actor.role === 'TEACHER'
+          ? {
+              OR: [
+                { classId: { in: classIds ?? [] } },
+                { invigilator: { userId: actor.id } },
+              ],
+            }
+          : classIds !== null
+            ? { classId: { in: classIds } }
+            : {}),
+      },
+      orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
+      take: 5,
+      include: {
+        dateSheet: { include: { exam: { select: { id: true, name: true } } } },
+        subject: { select: { name: true } },
+        class: { select: { name: true } },
+        invigilator: { include: { user: { select: { firstName: true, lastName: true } } } },
+      },
+    });
+    return rows.map((row) => ({
+      examId: row.dateSheet.exam.id,
+      examName: row.dateSheet.exam.name,
+      subjectName: row.subject.name,
+      className: row.class.name,
+      date: toDateString(row.date),
+      startTime: row.startTime,
+      endTime: row.endTime,
+      room: row.room,
+      invigilatorName: row.invigilator
+        ? `${row.invigilator.user.firstName} ${row.invigilator.user.lastName}`.trim()
+        : null,
+    }));
+  }
+
+  /** Latest posted fee payments (finance staff only), newest first. */
+  private async recentPayments(): Promise<DashboardRecentPayment[]> {
+    const payments = await this.prisma.payment.findMany({
+      where: { status: 'POSTED' },
+      orderBy: { paidAt: 'desc' },
+      take: 5,
+      include: {
+        invoice: {
+          include: {
+            enrollment: {
+              include: {
+                student: { select: { firstName: true, lastName: true } },
+                class: { select: { name: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+    return payments.map((p) => ({
+      paymentId: p.id,
+      studentName: `${p.invoice.enrollment.student.firstName} ${p.invoice.enrollment.student.lastName}`,
+      className: p.invoice.enrollment.class.name,
+      amountMinor: p.amountMinor,
+      method: p.method,
+      paidAt: p.paidAt.toISOString(),
+    }));
   }
 
   // ── Activity feed ───────────────────────────────────────────────────────

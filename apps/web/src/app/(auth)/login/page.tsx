@@ -49,7 +49,7 @@ export default function LoginPage() {
   async function onSubmit(values: LoginInput) {
     setError(null);
     try {
-      const loggedIn = await login(values.email, values.password);
+      const loggedIn = await login(values.email, values.password, values.rememberMe ?? true);
       router.push(loggedIn.mustChangePassword ? '/change-password' : '/dashboard');
     } catch (err) {
       if (isApiError(err) && err.status === 429) {
@@ -74,26 +74,25 @@ export default function LoginPage() {
 
   return (
     <>
-      {/* Phase 5 — the branding panel is hidden on mobile, so the card
-          carries its own compact brand row on small screens. */}
-      <div className="mb-6 flex items-center justify-center gap-2.5 lg:hidden">
-        <SchoolLogo
-          imgClassName="size-10 shrink-0 rounded-xl bg-white object-contain p-1 shadow-md"
-          fallbackWrapperClassName="flex size-10 items-center justify-center rounded-xl bg-accent text-accent-foreground shadow-md"
-          iconClassName="size-5"
-        />
-        <span className="text-lg font-semibold leading-tight tracking-tight">{schoolName}</span>
-      </div>
+      {/* Phase 10 — the card carries the brand itself (logo + school name
+          + panel label, like the reference), so no separate mobile brand
+          row is needed. */}
       <Card className="rounded-2xl shadow-raised">
-        <CardHeader className="space-y-1 pb-4">
-          <SchoolLogo
-            imgClassName="mb-2 size-16 rounded-2xl border bg-white object-contain p-1.5 shadow-md"
-            fallbackWrapperClassName="mb-2 flex size-16 items-center justify-center rounded-2xl border bg-accent text-accent-foreground shadow-md"
-            iconClassName="size-8"
-          />
-          <CardTitle className="text-2xl font-bold tracking-tight">Welcome back</CardTitle>
+        <CardHeader className="space-y-1 pb-4 text-center">
+          <div className="flex justify-center">
+            <SchoolLogo
+              imgClassName="mb-2 size-20 rounded-2xl border bg-white object-contain p-1.5 shadow-md"
+              fallbackWrapperClassName="mb-2 flex size-20 items-center justify-center rounded-2xl border bg-accent text-accent-foreground shadow-md"
+              iconClassName="size-10"
+            />
+          </div>
+          <p className="text-xl font-bold tracking-tight">{schoolName}</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">
+            School Portal
+          </p>
+          <CardTitle className="pt-1 text-2xl font-bold tracking-tight">Welcome back</CardTitle>
           <CardDescription>
-            Sign in to {schoolName} with your school email and password.
+            Sign in with your school email and password.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -130,12 +129,7 @@ export default function LoginPage() {
             )}
           </div>
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="password">Password</Label>
-              <Link href="/forgot-password" className="text-sm font-medium text-accent hover:underline">
-                Forgot password?
-              </Link>
-            </div>
+            <Label htmlFor="password">Password</Label>
             <Input
               id="password"
               type="password"
@@ -152,9 +146,29 @@ export default function LoginPage() {
               </p>
             )}
           </div>
+          {/* Phase 10 — Remember me (checked by default): a persistent
+              30-day session. Unchecked, the session ends when the
+              browser closes. */}
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                id="rememberMe"
+                defaultChecked
+                className="size-4 shrink-0 accent-primary"
+                {...register('rememberMe')}
+              />
+              <Label htmlFor="rememberMe" className="cursor-pointer font-normal">
+                Remember me
+              </Label>
+            </div>
+            <Link href="/forgot-password" className="text-sm font-medium text-accent hover:underline">
+              Forgot password?
+            </Link>
+          </div>
           <Button
             type="submit"
-            className="h-11 w-full bg-gradient-to-r from-[#0F2A44] to-[#0E7C7B] text-base font-semibold shadow-md hover:opacity-95"
+            className="h-11 w-full bg-gradient-to-r from-[#0F2A44] to-[#0E7C7B] text-base font-semibold text-white shadow-md hover:opacity-95"
             disabled={isSubmitting}
           >
             {isSubmitting ? (

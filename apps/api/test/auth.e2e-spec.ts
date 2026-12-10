@@ -369,6 +369,96 @@ describe('Auth (e2e)', () => {
     await http.post('/api/v1/auth/refresh').set('Cookie', cookie as string).expect(401);
   });
 
+  // ── Phase 10 — refresh bug + Remember me ───────────────────────────────
+  // Regression for "refresh karne par Login Page par aa jata hai": the
+  // browser restores its session with the refresh cookie alone (no access
+  // token in memory after a reload), so a refresh with only the cookie
+  // must issue a new access token that /auth/me accepts.
+
+  function setCookieEntries(res: { headers: Record<string, unknown> }): string[] {
+    const raw = res.headers['set-cookie'];
+    return Array.isArray(raw) ? (raw as string[]) : [];
+  }
+
+  function cookieEntry(res: { headers: Record<string, unknown> }, name: string): string | undefined {
+    return setCookieEntries(res).find((c) => c.startsWith(`${name}=`));
+  }
+
+  it('Phase 10 — restores the session from the refresh cookie alone (reload)', async () => {
+    const login = await http.post('/api/v1/auth/login').send(ADMIN).expect(200);
+    const cookie = refreshCookieFrom(login);
+    expect(cookie).toBeDefined();
+
+    // No Authorization header anywhere: this is exactly what the browser
+    // does after a reload, when the in-memory access token is gone.
+    const refreshed = await http
+      .post('/api/v1/auth/refresh')
+      .set('Cookie', cookie as string)
+      .expect(200);
+    expect(refreshed.body.accessToken).toBeDefined();
+    const me = await http
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${refreshed.body.accessToken as string}`)
+      .expect(200);
+    expect(me.body.email).toBe(ADMIN.email);
+  });
+
+  it('Phase 10 — remembered login sets a persistent cookie (Max-Age 30 days)', async () => {
+    const login = await http.post('/api/v1/auth/login').send(ADMIN).expect(200);
+    const entry = cookieEntry(login, 'sms_refresh_token');
+    expect(entry).toBeDefined();
+    expect(entry).toContain('Max-Age=2592000');
+    expect(entry).toContain('HttpOnly');
+  });
+
+  it('Phase 10 — rememberMe:false sets a session cookie (no Max-Age)', async () => {
+    const login = await http
+      .post('/api/v1/auth/login')
+      .send({ ...ADMIN, rememberMe: false })
+      .expect(200);
+    const session = cookieEntry(login, 'sms_refresh_token_session');
+    expect(session).toBeDefined();
+    expect(session).not.toContain('Max-Age');
+    // The stale persistent cookie is cleared in the same response.
+    const persistent = cookieEntry(login, 'sms_refresh_token');
+    expect(persistent).toBeDefined();
+    expect(persistent).toContain('Expires=Thu, 01 Jan 1970');
+  });
+
+  it('Phase 10 — a session cookie refreshes as a session cookie', async () => {
+    const login = await http
+      .post('/api/v1/auth/login')
+      .send({ ...TEACHER, rememberMe: false })
+      .expect(200);
+    const entries = setCookieEntries(login);
+    const session = entries.find((c) => c.startsWith('sms_refresh_token_session=')) as string;
+    expect(session).toBeDefined();
+    const refreshed = await http
+      .post('/api/v1/auth/refresh')
+      .set('Cookie', session.split(';')[0] as string)
+      .expect(200);
+    const next = cookieEntry(refreshed, 'sms_refresh_token_session');
+    expect(next).toBeDefined();
+    expect(next).not.toContain('Max-Age');
+    expect(refreshed.body.accessToken).toBeDefined();
+  });
+
+  it('Phase 10 — logout clears both the persistent and the session cookie', async () => {
+    const login = await http
+      .post('/api/v1/auth/login')
+      .send({ ...ACCOUNTANT, rememberMe: false })
+      .expect(200);
+    const entries = setCookieEntries(login);
+    const session = entries.find((c) => c.startsWith('sms_refresh_token_session=')) as string;
+    const out = await http
+      .post('/api/v1/auth/logout')
+      .set('Cookie', session.split(';')[0] as string)
+      .expect(200);
+    expect(cookieEntry(out, 'sms_refresh_token')).toContain('Expires=Thu, 01 Jan 1970');
+    expect(cookieEntry(out, 'sms_refresh_token_session')).toContain('Expires=Thu, 01 Jan 1970');
+    await http.post('/api/v1/auth/refresh').set('Cookie', session.split(';')[0] as string).expect(401);
+  });
+
   it('serves public branding settings without auth', async () => {
     const res = await http.get('/api/v1/settings/public').expect(200);
     expect(res.body.schoolName).toBe('[School Name]');

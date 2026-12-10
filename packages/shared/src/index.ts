@@ -51,6 +51,10 @@ export const emailSchema = z.string().email('Enter a valid email address');
 export const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1, 'Password is required'),
+  /** Phase 10 — "Remember me": checked (default) keeps a persistent
+      refresh cookie (30 days); unchecked keeps a browser-session cookie
+      that dies when the browser closes. */
+  rememberMe: z.boolean().optional(),
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 
@@ -3559,6 +3563,44 @@ export interface DashboardFinance {
 }
 
 /**
+ * Phase 10 — one row of the "Top performing classes" widget: the class
+ * average for the latest published exam. Only classes with published
+ * results in that exam appear.
+ */
+export interface DashboardTopClass {
+  classId: string;
+  className: string;
+  /** Mean % across the class's students in the latest published exam. */
+  averagePercent: number;
+  passCount: number;
+  studentCount: number;
+}
+
+/** Phase 10 — one upcoming exam sitting (published date sheet, today or later). */
+export interface DashboardUpcomingDateSheetRow {
+  examId: string;
+  examName: string;
+  subjectName: string;
+  className: string;
+  /** YYYY-MM-DD. */
+  date: string;
+  startTime: string;
+  endTime: string;
+  room: string | null;
+  invigilatorName: string | null;
+}
+
+/** Phase 10 — one recent posted fee payment, for the fee-collection table. */
+export interface DashboardRecentPayment {
+  paymentId: string;
+  studentName: string;
+  className: string;
+  amountMinor: number;
+  method: string;
+  paidAt: string;
+}
+
+/**
  * Role-aware dashboard summary (GET /api/v1/dashboard/summary).
  *
  * Every figure is derived live from its source module's tables; nothing is
@@ -3572,6 +3614,9 @@ export interface DashboardFinance {
  *   results distribution are null (rankings are staff-only).
  * - PARENT: children + children-scoped today summary; totals, finance and
  *   the results distribution are null.
+ * Phase 10 widgets (topClasses, upcomingDateSheet, recentPayments) follow
+ * the same scoping: staff-only rankings, role-scoped exam sittings,
+ * finance-only payment lists.
  */
 export interface DashboardSummary {
   /** Today in the school timezone (YYYY-MM-DD). */
@@ -3581,10 +3626,16 @@ export interface DashboardSummary {
   totals: {
     students: number | null;
     teachers: number | null;
+    /** Classes in the current academic year (admin only). */
+    classes: number | null;
+    /** Subjects in the school (admin only). */
+    subjects: number | null;
     /** POSTED payments received this calendar month. */
     feesCollectedMonthMinor: number | null;
     /** Outstanding balance across all non-void invoices. */
     feesPendingMinor: number | null;
+    /** Overdue part of the outstanding balance (admin + accountant). */
+    feesOverdueMinor: number | null;
     /** APPROVED + PAID expenses dated this calendar month. */
     expensesMonthMinor: number | null;
     defaulterCount: number | null;
@@ -3597,6 +3648,12 @@ export interface DashboardSummary {
   attendanceTrend: AttendanceTrendDay[];
   /** Grade-band distribution for the latest published exam. */
   resultsDistribution: DashboardResultsDistribution | null;
+  /** Phase 10 — top classes by average % in the latest published exam (admin + teacher). */
+  topClasses: DashboardTopClass[] | null;
+  /** Phase 10 — next published exam sittings (today onwards), role-scoped. */
+  upcomingDateSheet: DashboardUpcomingDateSheetRow[] | null;
+  /** Phase 10 — latest posted fee payments (admin + accountant). */
+  recentPayments: DashboardRecentPayment[] | null;
   activity: DashboardActivityItem[];
   notifications: DashboardNotification[];
   quickActions: DashboardQuickAction[];

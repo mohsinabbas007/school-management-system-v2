@@ -76,6 +76,9 @@ describe('DashboardService (mocked Prisma)', () => {
       schoolSettings: { findFirst: jest.fn().mockResolvedValue({ timezone: 'Asia/Riyadh' }) },
       student: { count: jest.fn().mockResolvedValue(12) },
       staffProfile: { count: jest.fn().mockResolvedValue(3) },
+      class: { count: jest.fn().mockResolvedValue(0) },
+      subject: { count: jest.fn().mockResolvedValue(0) },
+      dateSheetRow: { findMany: jest.fn().mockResolvedValue([]) },
       payment: { findMany: jest.fn().mockResolvedValue([]) },
       invoice: { findMany: jest.fn().mockResolvedValue([]) },
       expense: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
@@ -140,8 +143,16 @@ describe('DashboardService (mocked Prisma)', () => {
         type: 'MIDTERM',
       });
       prisma.result.findMany.mockResolvedValue([
-        { grade: 'A+', percent: 91.83 },
-        { grade: 'F', percent: 31.83 },
+        {
+          grade: 'A+',
+          percent: 91.83,
+          enrollment: { class: { id: 'class-1', name: 'Class-1' } },
+        },
+        {
+          grade: 'F',
+          percent: 31.83,
+          enrollment: { class: { id: 'class-1', name: 'Class-1' } },
+        },
       ]);
       prisma.gradeBand.findMany.mockResolvedValue([
         { grade: 'A+' },
@@ -187,6 +198,110 @@ describe('DashboardService (mocked Prisma)', () => {
       expect(summary.myOverview).toBeNull();
       expect(summary.children).toBeNull();
       expect(summary.finance).toBeNull();
+    });
+
+    it('Phase 10 — admin gets class/subject totals, top classes, upcoming sittings and recent payments', async () => {
+      prisma.class.count.mockResolvedValue(13);
+      prisma.subject.count.mockResolvedValue(8);
+      prisma.exam.findFirst.mockResolvedValue({
+        id: 'exam-1',
+        name: 'Mid-Term Examination',
+        type: 'MIDTERM',
+      });
+      prisma.result.findMany.mockResolvedValue([
+        {
+          grade: 'A+',
+          percent: 91.83,
+          enrollment: { class: { id: 'class-1', name: 'Class-1' } },
+        },
+        {
+          grade: 'F',
+          percent: 31.83,
+          enrollment: { class: { id: 'class-1', name: 'Class-1' } },
+        },
+        {
+          grade: 'B',
+          percent: 75,
+          enrollment: { class: { id: 'class-2', name: 'Class-2' } },
+        },
+      ]);
+      prisma.gradeBand.findMany.mockResolvedValue([
+        { grade: 'A+' },
+        { grade: 'B' },
+        { grade: 'F' },
+      ]);
+      prisma.dateSheetRow.findMany.mockResolvedValue([
+        {
+          date: new Date('2027-01-15T00:00:00.000Z'),
+          startTime: '09:00',
+          endTime: '11:00',
+          room: 'Room 1',
+          dateSheet: { exam: { id: 'exam-1', name: 'Mid-Term Examination' } },
+          subject: { name: 'English' },
+          class: { name: 'Class-1' },
+          invigilator: { user: { firstName: 'Fatima', lastName: 'Noor' } },
+        },
+      ]);
+      prisma.payment.findMany.mockResolvedValue([
+        {
+          id: 'pay-1',
+          amountMinor: 6000,
+          method: 'CASH',
+          paidAt: new Date('2026-12-08T12:00:00.000Z'),
+          invoice: {
+            enrollment: {
+              student: { firstName: 'Ayesha', lastName: 'Khan' },
+              class: { name: 'Class-1' },
+            },
+          },
+        },
+      ]);
+
+      const summary = await service.getSummary(admin, {});
+
+      expect(summary.totals.classes).toBe(13);
+      expect(summary.totals.subjects).toBe(8);
+      expect(summary.totals.feesCollectedMonthMinor).toBe(6000);
+      expect(summary.totals.feesOverdueMinor).toBe(0);
+      expect(summary.topClasses).toEqual([
+        {
+          classId: 'class-2',
+          className: 'Class-2',
+          averagePercent: 75,
+          passCount: 1,
+          studentCount: 1,
+        },
+        {
+          classId: 'class-1',
+          className: 'Class-1',
+          averagePercent: 61.83,
+          passCount: 1,
+          studentCount: 2,
+        },
+      ]);
+      expect(summary.upcomingDateSheet).toEqual([
+        {
+          examId: 'exam-1',
+          examName: 'Mid-Term Examination',
+          subjectName: 'English',
+          className: 'Class-1',
+          date: '2027-01-15',
+          startTime: '09:00',
+          endTime: '11:00',
+          room: 'Room 1',
+          invigilatorName: 'Fatima Noor',
+        },
+      ]);
+      expect(summary.recentPayments).toEqual([
+        {
+          paymentId: 'pay-1',
+          studentName: 'Ayesha Khan',
+          className: 'Class-1',
+          amountMinor: 6000,
+          method: 'CASH',
+          paidAt: '2026-12-08T12:00:00.000Z',
+        },
+      ]);
     });
 
     it('surfaces low-stock, defaulter, leave and expense notifications', async () => {
@@ -277,6 +392,22 @@ describe('DashboardService (mocked Prisma)', () => {
         expect.objectContaining({ actorId: 'teacher-1' }),
       );
       expect(summary.notifications.some((n) => n.kind === 'unmarked-attendance')).toBe(true);
+    });
+
+    it('Phase 10 — teacher sittings are scoped to own classes + invigilation, no finance lists', async () => {
+      const summary = await service.getSummary(teacher, {});
+      expect(summary.topClasses).toEqual([]); // no published exam mocked
+      expect(summary.recentPayments).toBeNull();
+      const call = prisma.dateSheetRow.findMany.mock.calls[0]?.[0] as {
+        where: { OR?: unknown; dateSheet?: unknown };
+      };
+      expect(call.where.OR).toEqual([
+        { classId: { in: ['class-1'] } },
+        { invigilator: { userId: 'teacher-1' } },
+      ]);
+      expect(call.where.dateSheet).toEqual(
+        expect.objectContaining({ status: 'PUBLISHED' }),
+      );
     });
   });
 
