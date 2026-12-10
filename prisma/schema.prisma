@@ -265,9 +265,9 @@ model SchoolSettings {
   /// Empty by default; an admin fills them in on the Settings page.
   /// Stored as plain settings for now — at-rest encryption is a known
   /// open follow-up (see docs/phase-7.md). Never invent an IBAN.
-  bankName     String?
-  accountTitle String?
-  bankIban     String?
+  bankName       String?
+  accountTitle   String?
+  bankIban       String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   updatedById    String?  @db.Uuid
@@ -325,6 +325,8 @@ model Class {
   promotionRunsFrom  PromotionRun[]      @relation("PromotionFromClass")
   promotionRunsTo    PromotionRun[]      @relation("PromotionToClass")
   promotionDecisions PromotionDecision[] @relation("PromotionDecisionToClass")
+  // Phase 9 — Exam Date Sheet.
+  dateSheetRows      DateSheetRow[]
   // Module 9 — Syllabus.
   syllabi            Syllabus[]
   // Module 10 — Online Tests.
@@ -372,7 +374,9 @@ model Subject {
   classSubjects ClassSubject[]
 
   // Module 5 — Results & Promotion.
-  examSubjects ExamSubject[]
+  examSubjects  ExamSubject[]
+  // Phase 9 — Exam Date Sheet.
+  dateSheetRows DateSheetRow[]
 
   // Module 9 — Syllabus.
   syllabi Syllabus[]
@@ -515,35 +519,35 @@ enum EnrollmentStatus {
 /// The person record. Class membership is never stored here — it lives on
 /// Enrollment, so history survives promotion (architecture §7).
 model Student {
-  id            String        @id @default(uuid()) @db.Uuid
+  id             String        @id @default(uuid()) @db.Uuid
   /// Login identity (role STUDENT), from secondary level — nullable.
-  userId        String?       @unique @db.Uuid
-  user          User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
-  admissionNo   String        @unique // sequential per academic year: ADM-2026-0001
-  firstName     String
-  lastName      String
-  dateOfBirth   DateTime      @db.Date
-  gender        Gender
-  bloodGroup    BloodGroup?
-  email         String?
-  phone         String?
-  address       String?
+  userId         String?       @unique @db.Uuid
+  user           User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  admissionNo    String        @unique // sequential per academic year: ADM-2026-0001
+  firstName      String
+  lastName       String
+  dateOfBirth    DateTime      @db.Date
+  gender         Gender
+  bloodGroup     BloodGroup?
+  email          String?
+  phone          String?
+  address        String?
   /// Phase 7 — admission form fields (all optional, shown on the
   /// profile and printed on the admission form).
-  religion      String?
-  placeOfBirth  String?
+  religion       String?
+  placeOfBirth   String?
   previousSchool String?
   transportRoute String?
-  remarks       String?
-  photoFileId   String?       @db.Uuid
-  photoFile     FileObject?   @relation("StudentPhoto", fields: [photoFileId], references: [id], onDelete: SetNull)
-  admissionDate DateTime      @db.Date
-  status        StudentStatus @default(ACTIVE)
-  deletedAt     DateTime?
-  deletedById   String?       @db.Uuid
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  createdById   String?       @db.Uuid
+  remarks        String?
+  photoFileId    String?       @db.Uuid
+  photoFile      FileObject?   @relation("StudentPhoto", fields: [photoFileId], references: [id], onDelete: SetNull)
+  admissionDate  DateTime      @db.Date
+  status         StudentStatus @default(ACTIVE)
+  deletedAt      DateTime?
+  deletedById    String?       @db.Uuid
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  createdById    String?       @db.Uuid
 
   guardians          StudentGuardian[]
   enrollments        Enrollment[]
@@ -1033,6 +1037,14 @@ enum ExamStatus {
   PUBLISHED
 }
 
+/// Phase 9 — Exam Date Sheet. A date sheet is DRAFT while the office is
+/// still building it; PUBLISHED makes it visible to students and parents
+/// (their own class only). Unpublishing hides it again.
+enum DateSheetStatus {
+  DRAFT
+  PUBLISHED
+}
+
 enum ResultStatus {
   DRAFT
   PUBLISHED
@@ -1075,6 +1087,8 @@ model Exam {
   marks         Mark[]
   results       Result[]
   promotionRuns PromotionRun[]
+  // Phase 9 — Exam Date Sheet (at most one per exam).
+  dateSheet     DateSheet?
 
   @@index([academicYearId])
   @@index([termId])
@@ -1099,6 +1113,51 @@ model ExamSubject {
 
   @@unique([examId, subjectId])
   @@map("exam_subjects")
+}
+
+/// Phase 9 — Exam Date Sheet. One date sheet per exam: the timetable for
+/// that exam, one row per class + subject (date, start/end time, room,
+/// invigilator). Rows are planning data — Admins may add, edit and delete
+/// them; the sheet itself is DRAFT until published, and only a PUBLISHED
+/// sheet is visible to students and parents (their own class only).
+model DateSheet {
+  id          String          @id @default(uuid()) @db.Uuid
+  examId      String          @unique @db.Uuid
+  exam        Exam            @relation(fields: [examId], references: [id], onDelete: Cascade)
+  status      DateSheetStatus @default(DRAFT)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  createdById String?         @db.Uuid
+
+  rows DateSheetRow[]
+
+  @@map("date_sheets")
+}
+
+model DateSheetRow {
+  id            String        @id @default(uuid()) @db.Uuid
+  dateSheetId   String        @db.Uuid
+  dateSheet     DateSheet     @relation(fields: [dateSheetId], references: [id], onDelete: Cascade)
+  classId       String        @db.Uuid
+  class         Class         @relation(fields: [classId], references: [id], onDelete: Restrict)
+  subjectId     String        @db.Uuid
+  subject       Subject       @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  /// Exam day (YYYY-MM-DD), inside the exam's start–end dates.
+  date          DateTime      @db.Date
+  /// 24-hour times ("09:00"); endTime must be after startTime.
+  startTime     String
+  endTime       String
+  room          String?
+  /// Invigilating teacher (a StaffProfile); optional.
+  invigilatorId String?       @db.Uuid
+  invigilator   StaffProfile? @relation(fields: [invigilatorId], references: [id], onDelete: SetNull)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  createdById   String?       @db.Uuid
+
+  @@unique([dateSheetId, classId, subjectId])
+  @@index([dateSheetId, classId, date])
+  @@map("date_sheet_rows")
 }
 
 /// One mark per student per exam per subject. marksObtained is 0 when
@@ -1341,6 +1400,8 @@ model StaffProfile {
   salaryStructures SalaryStructure[]
   advances         SalaryAdvance[]
   payslips         Payslip[]
+  // Phase 9 — Exam Date Sheet (invigilation).
+  invigilatedRows  DateSheetRow[]
 
   @@index([status])
   @@map("staff_profiles")

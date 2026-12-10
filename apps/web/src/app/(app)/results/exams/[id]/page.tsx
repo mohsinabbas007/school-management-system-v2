@@ -166,9 +166,14 @@ export default function ExamDetailPage() {
             {exam.termName ? ` • ${exam.termName}` : ''} • {exam.startDate} — {exam.endDate}
           </p>
         </div>
-        <span className={cn('rounded-full px-3 py-1 text-sm font-medium', STATUS_STYLES[exam.status])}>
-          {EXAM_STATUS_LABELS[exam.status]}
-        </span>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="outline" asChild>
+            <Link href={`/results/exams/${examId}/date-sheet`}>Date Sheet</Link>
+          </Button>
+          <span className={cn('rounded-full px-3 py-1 text-sm font-medium', STATUS_STYLES[exam.status])}>
+            {EXAM_STATUS_LABELS[exam.status]}
+          </span>
+        </div>
       </div>
 
       {notice && (

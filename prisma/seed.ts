@@ -199,6 +199,9 @@ async function main(): Promise<void> {
   // ── Module 6: teachers, salaries, payroll ────────────────────────────
   await seedModule6(admin.id, year.id);
 
+  // ── Phase 9: sample Exam Date Sheet for the Mid-Term exam ────────────
+  await seedDateSheet(admin.id, year.id);
+
   // ── Module 7: expenses ────────────────────────────────────────────────
   await seedModule7(admin.id);
 
@@ -1287,6 +1290,86 @@ async function seedModule5(adminId: string, yearId: string): Promise<void> {
     }
     console.log(`  Module 5    : dropped ${staleCards.length} stored report-card PDF(s) (legend removed)`);
   }
+}
+
+// ── Phase 9 — Exam Date Sheet ────────────────────────────────────────────
+// One sample PUBLISHED date sheet for the Mid-Term exam (Class-1 and
+// Class-2, all 6 subjects, 2026-12-08 → 2026-12-12, 09:00–11:00, rooms +
+// invigilators) so the feature is demonstrable straight after seeding.
+// Idempotent: upserts the sheet (one per exam) and each row; re-running
+// the seed never duplicates anything.
+async function seedDateSheet(adminId: string, yearId: string): Promise<void> {
+  const exam = await prisma.exam.findFirst({
+    where: { name: 'Mid-Term Examination', academicYearId: yearId },
+    include: { subjects: { include: { subject: true } } },
+  });
+  if (!exam) return;
+  const classes = await prisma.class.findMany({
+    where: { academicYearId: yearId, name: { in: ['Class-1', 'Class-2'] }, deletedAt: null },
+    orderBy: { level: 'asc' },
+  });
+  if (classes.length === 0 || exam.subjects.length === 0) return;
+  const invigilators = await prisma.staffProfile.findMany({
+    where: { employeeNo: { in: ['EMP-0001', 'EMP-0002'] }, deletedAt: null },
+    select: { id: true, employeeNo: true },
+  });
+  const invigilatorByNo = new Map(invigilators.map((s) => [s.employeeNo, s.id]));
+
+  const sheet = await prisma.dateSheet.upsert({
+    where: { examId: exam.id },
+    create: { examId: exam.id, status: 'PUBLISHED', createdById: adminId },
+    update: { status: 'PUBLISHED' },
+  });
+
+  // One subject per day, Dec 8–12; both classes sit the same subject on
+  // the same day (different rooms). 09:00–11:00 for every paper; the sixth
+  // subject (PE) sits in an afternoon session on the last day, 12:00–13:00.
+  const days = ['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12'];
+  const rows = [];
+  for (const [i, examSubject] of exam.subjects.entries()) {
+    const afternoon = i >= days.length;
+    const date = days[afternoon ? days.length - 1 : i];
+    const startTime = afternoon ? '12:00' : '09:00';
+    const endTime = afternoon ? '13:00' : '11:00';
+    for (const cls of classes) {
+      const room = cls.name === 'Class-1' ? 'Room 1' : 'Room 2';
+      const invigilatorId =
+        invigilatorByNo.get(cls.name === 'Class-1' ? 'EMP-0001' : 'EMP-0002') ?? null;
+      rows.push(
+        prisma.dateSheetRow.upsert({
+          where: {
+            dateSheetId_classId_subjectId: {
+              dateSheetId: sheet.id,
+              classId: cls.id,
+              subjectId: examSubject.subjectId,
+            },
+          },
+          create: {
+            dateSheetId: sheet.id,
+            classId: cls.id,
+            subjectId: examSubject.subjectId,
+            date: new Date(`${date}T00:00:00.000Z`),
+            startTime,
+            endTime,
+            room,
+            invigilatorId,
+            createdById: adminId,
+          },
+          update: {
+            date: new Date(`${date}T00:00:00.000Z`),
+            startTime,
+            endTime,
+            room,
+            invigilatorId,
+          },
+        }),
+      );
+    }
+  }
+  await Promise.all(rows);
+  console.log(
+    `  Phase 9     : date sheet for Mid-Term Examination (PUBLISHED, ${rows.length} rows — Class-1 & Class-2, 6 subjects, Dec 8–12)`,
+  );
 }
 
 // ── Module 6 ────────────────────────────────────────────────────────────────

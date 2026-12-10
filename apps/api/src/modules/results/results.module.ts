@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module';
 import { PrismaModule } from '../../prisma/prisma.module';
+import { DateSheetService } from './date-sheet.service';
 import { PromotionController } from './promotion.controller';
 import { PromotionService } from './promotion.service';
 import { ReportCardPdfService } from './report-card-pdf.service';
@@ -18,7 +19,7 @@ import { ResultsService } from './results.service';
 @Module({
   imports: [PrismaModule, AuditModule],
   controllers: [ResultsController, PromotionController],
-  providers: [ResultsService, PromotionService, ReportCardPdfService],
-  exports: [ResultsService, PromotionService],
+  providers: [ResultsService, PromotionService, ReportCardPdfService, DateSheetService],
+  exports: [ResultsService, PromotionService, DateSheetService],
 })
 export class ResultsModule {}

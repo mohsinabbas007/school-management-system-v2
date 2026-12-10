@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
@@ -40,9 +40,11 @@ import { Label } from '@/components/ui/label';
 import { PrintButton } from '@/components/ui/print-button';
 import { PrintHeader } from '@/components/ui/print-header';
 import { ProfilePhoto } from '@/components/ui/profile-photo';
+import { AdmissionPrintView } from '@/components/students/admission-print-view';
 import { useToast } from '@/components/ui/toast';
 import { api, ApiClient, ApiClientError, type StudentDetail } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
+import { useSettings } from '@/lib/settings-context';
 
 type Notice = { kind: 'success' | 'error'; message: string } | null;
 
@@ -50,6 +52,8 @@ export default function StudentDetailPage() {
   const params = useParams();
   const id = params.id as string;
   const { user } = useAuth();
+  const { settings } = useSettings();
+  const currency = settings?.currency ?? 'PKR';
   const { confirm, dialog } = useConfirm();
   const { success } = useToast();
   const [student, setStudent] = useState<StudentDetail | null>(null);
@@ -60,6 +64,11 @@ export default function StudentDetailPage() {
   const [showEnrollmentForm, setShowEnrollmentForm] = useState(false);
   const [photoNonce, setPhotoNonce] = useState(0);
   const [photoUploading, setPhotoUploading] = useState(false);
+  // Phase 9 — admission print: the class's monthly fee (best-effort) and
+  // the photo as an object URL, so the paper form carries them.
+  const [monthlyFeeMinor, setMonthlyFeeMinor] = useState<number | null>(null);
+  const [printPhotoSrc, setPrintPhotoSrc] = useState<string | null>(null);
+  const printPhotoRef = useRef<string | null>(null);
 
   const canManage = user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN';
   const canSeeDocuments = user?.role !== 'TEACHER' && user?.role !== 'ACCOUNTANT';
@@ -69,13 +78,45 @@ export default function StudentDetailPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setStudent(await api.getStudent(id));
+      const loaded = await api.getStudent(id);
+      setStudent(loaded);
       // Attendance for the current month; a failure here (e.g. not enrolled
       // this year) hides the card instead of failing the whole page.
       try {
         setAttendance(await api.getStudentAttendance(id));
       } catch {
         setAttendance(null);
+      }
+      // Phase 9 — admission print: the class's monthly fee (sum of the fee
+      // structure components) and the photo, both best-effort.
+      setMonthlyFeeMinor(null);
+      if (loaded.currentEnrollment) {
+        try {
+          const structures = await api.listFeeStructures({
+            academicYearId: loaded.currentEnrollment.academicYearId,
+            classId: loaded.currentEnrollment.classId,
+          });
+          const first = structures[0];
+          setMonthlyFeeMinor(
+            first ? first.components.reduce((sum, c) => sum + c.amountMinor, 0) : null,
+          );
+        } catch {
+          setMonthlyFeeMinor(null);
+        }
+      }
+      if (loaded.hasPhoto) {
+        try {
+          const file = await api.downloadStudentPhoto(id);
+          if (printPhotoRef.current) URL.revokeObjectURL(printPhotoRef.current);
+          printPhotoRef.current = URL.createObjectURL(file.blob);
+          setPrintPhotoSrc(printPhotoRef.current);
+        } catch {
+          setPrintPhotoSrc(null);
+        }
+      } else if (printPhotoRef.current) {
+        URL.revokeObjectURL(printPhotoRef.current);
+        printPhotoRef.current = null;
+        setPrintPhotoSrc(null);
       }
     } catch (err) {
       setNotice({
@@ -86,6 +127,14 @@ export default function StudentDetailPage() {
       setLoading(false);
     }
   }, [id]);
+
+  useEffect(() => {
+    const ref = printPhotoRef;
+    return () => {
+      // Revoke the print photo object URL on unmount.
+      if (ref.current) URL.revokeObjectURL(ref.current);
+    };
+  }, []);
 
   useEffect(() => {
     void load();
@@ -209,6 +258,41 @@ export default function StudentDetailPage() {
         subtitle={`${student.firstName} ${student.lastName} · Admission No ${student.admissionNo}`}
       />
 
+      {/* Paper admission form — the ONLY thing printed (Phase 9). The
+          profile, attendance, guardians, documents and enrolment cards
+          below are screen-only (no-print): an admission form must not
+          include this month's attendance, documents or enrolment history. */}
+      <div className="print-only">
+        <AdmissionPrintView
+          student={{
+            fullName: `${student.firstName} ${student.lastName}`,
+            dateOfBirth: student.dateOfBirth,
+            gender: GENDER_LABELS[student.gender],
+            placeOfBirth: student.placeOfBirth,
+            religion: student.religion,
+            bloodGroup: student.bloodGroup ? BLOOD_GROUP_LABELS[student.bloodGroup] : null,
+            email: student.email,
+            phone: student.phone,
+            address: student.address,
+            admissionNo: student.admissionNo,
+            admissionDate: student.admissionDate,
+            className: student.currentEnrollment?.className ?? '',
+            sectionName: student.currentEnrollment?.sectionName ?? null,
+            rollNo: student.currentEnrollment?.rollNo ?? null,
+          }}
+          guardians={student.guardians.map((g) => ({
+            name: g.name,
+            relationship: GUARDIAN_RELATIONSHIP_LABELS[g.relationship],
+            cnic: g.cnic,
+            whatsapp: g.whatsapp ?? g.phone,
+            email: g.email,
+          }))}
+          fees={{ monthlyFeeMinor, oneTime: [] }}
+          currency={currency}
+          photoSrc={printPhotoSrc}
+        />
+      </div>
+
       {/* Screen header — hidden on paper (the print header above replaces it). */}
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -265,7 +349,7 @@ export default function StudentDetailPage() {
         </Alert>
       )}
 
-      <Card className="print-card">
+      <Card className="no-print">
         <CardHeader>
           <CardTitle>Profile</CardTitle>
         </CardHeader>
@@ -341,7 +425,7 @@ export default function StudentDetailPage() {
       </Card>
 
       {attendance && (
-        <Card className="print-card">
+        <Card className="no-print">
           <CardHeader className="flex flex-row items-center justify-between space-y-0">
             <div>
               <CardTitle>Attendance — this month</CardTitle>
@@ -368,7 +452,7 @@ export default function StudentDetailPage() {
         </Card>
       )}
 
-      <Card className="print-card">
+      <Card className="no-print">
         <CardHeader className="flex flex-row items-center justify-between space-y-0">
           <div>
             <CardTitle>Guardians</CardTitle>
@@ -461,7 +545,7 @@ export default function StudentDetailPage() {
       </Card>
 
       {canSeeDocuments && (
-        <Card className="print-card">
+        <Card className="no-print">
           <CardHeader>
             <CardTitle>Documents</CardTitle>
             <CardDescription>Birth certificate, transfer certificate, photos and report cards.</CardDescription>
@@ -588,7 +672,7 @@ export default function StudentDetailPage() {
         </Card>
       )}
 
-      <Card className="print-card">
+      <Card className="no-print">
         <CardHeader className="flex flex-row items-center justify-between space-y-0">
           <div>
             <CardTitle>Enrolment history</CardTitle>

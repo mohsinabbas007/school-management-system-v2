@@ -35,6 +35,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PrintHeader } from '@/components/ui/print-header';
+import { AdmissionPrintView } from '@/components/students/admission-print-view';
 import { api, ApiClientError, type CreateStudentResult } from '@/lib/api-client';
 import { useSettings } from '@/lib/settings-context';
 
@@ -364,7 +365,52 @@ export function StudentForm({
             title="Student Admission Form"
             subtitle={`${schoolName} · ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`}
           />
-          <AdmissionPrintView values={watched} guardians={guardians} className={selectedClassName} monthlyFee={monthlyFee} currency={currency} />
+          <AdmissionPrintView
+            student={{
+              fullName: `${watched.firstName ?? ''} ${watched.lastName ?? ''}`.trim(),
+              dateOfBirth: watched.dateOfBirth ?? '',
+              gender: watched.gender ? GENDER_LABELS[watched.gender] : '',
+              placeOfBirth: watched.placeOfBirth,
+              religion: watched.religion,
+              bloodGroup: watched.bloodGroup ? BLOOD_GROUP_LABELS[watched.bloodGroup] : null,
+              email: watched.email,
+              phone: watched.phone,
+              address: watched.address,
+              admissionNo: watched.admissionNo?.trim() ? watched.admissionNo.trim() : null,
+              admissionDate: watched.admissionDate ?? '',
+              className: selectedClassName,
+              sectionName:
+                sections.find((s) => s.id === watched.enrollment?.sectionId)?.name ?? null,
+            }}
+            guardians={(guardians ?? []).map((g) => ({
+              name: g.name ?? '',
+              relationship: g.relationship
+                ? GUARDIAN_RELATIONSHIP_LABELS[g.relationship]
+                : '',
+              cnic: g.cnic,
+              whatsapp: g.whatsapp ?? g.phone,
+              email: g.email,
+            }))}
+            fees={{
+              monthlyFeeMinor: parseMoney(monthlyFee),
+              discountAmountMinor: parseMoney(discountAmount),
+              discountPercent:
+                discountPercent.trim() === '' ? null : Number(discountPercent),
+              oneTime: (
+                [
+                  ['Admission Fee', admissionFee],
+                  ['Books Fee', booksFee],
+                  ['Uniform Fee', uniformFee],
+                  ['Sports Fund', sportsFund],
+                  ['Other Charges', otherCharges],
+                ] as [string, string][]
+              )
+                .map(([label, value]) => ({ label, amountMinor: parseMoney(value) ?? 0 }))
+                .filter((c) => c.amountMinor > 0),
+            }}
+            currency={currency}
+            photoSrc={photoPreview}
+          />
         </div>
       )}
 
@@ -771,90 +817,6 @@ function Field({
           {error}
         </p>
       )}
-    </div>
-  );
-}
-
-/** Paper admission form — printed by "Print Form" (print-only). */
-function AdmissionPrintView({
-  values,
-  guardians,
-  className,
-  monthlyFee,
-  currency,
-}: {
-  values: CreateStudentInput;
-  guardians: CreateStudentInput['guardians'];
-  className: string;
-  monthlyFee: string;
-  currency: string;
-}) {
-  const rows: [string, string][] = [
-    ['Student Name', `${values.firstName ?? ''} ${values.lastName ?? ''}`.trim()],
-    ['Date of Birth', values.dateOfBirth ?? ''],
-    ['Gender', values.gender ?? ''],
-    ['Place of Birth', values.placeOfBirth ?? ''],
-    ['Religion', values.religion ?? ''],
-    ['Blood Group', values.bloodGroup ?? ''],
-    ['Email', values.email ?? ''],
-    ['Phone', values.phone ?? ''],
-    ['Home Address', values.address ?? ''],
-    ['Admission No.', values.admissionNo?.trim() ? values.admissionNo.trim() : 'Auto-generated'],
-    ['Admission Date', values.admissionDate ?? ''],
-    ['Class', className],
-    ['Monthly Fee', monthlyFee.trim() !== '' ? formatMoney(parseMoney(monthlyFee) ?? 0, currency) : ''],
-    ['Transport Route', values.transportRoute ?? ''],
-    ['Previous School', values.previousSchool ?? ''],
-    ['Reference / Remarks', values.remarks ?? ''],
-  ];
-  return (
-    <div className="space-y-4 text-sm">
-      <div>
-        <h3 className="mb-2 text-sm font-bold tracking-wide text-[#0f2a44] uppercase">Student Details</h3>
-        <table className="w-full">
-          <tbody>
-            {rows.map(([label, value]) => (
-              <tr key={label}>
-                <td className="w-44 py-1 font-semibold">{label}</td>
-                <td className="py-1">{value || '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div>
-        <h3 className="mb-2 text-sm font-bold tracking-wide text-[#0f2a44] uppercase">Parent &amp; Contact</h3>
-        {(guardians ?? []).length === 0 ? (
-          <p>No guardians entered.</p>
-        ) : (
-          <table className="w-full">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Relationship</th>
-                <th>CNIC</th>
-                <th>WhatsApp</th>
-                <th>Email</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(guardians ?? []).map((g, i) => (
-                <tr key={i}>
-                  <td>{g.name || '—'}</td>
-                  <td>{g.relationship}</td>
-                  <td>{g.cnic || '—'}</td>
-                  <td>{g.whatsapp || g.phone || '—'}</td>
-                  <td>{g.email || '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-      <div className="flex justify-between pt-8">
-        <p>____________________<br />Parent / Guardian Signature</p>
-        <p>____________________<br />School Office</p>
-      </div>
     </div>
   );
 }

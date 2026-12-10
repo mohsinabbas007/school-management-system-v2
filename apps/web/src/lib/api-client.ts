@@ -21,6 +21,7 @@ import type {
   CorrectStaffAttendanceInput,
   CreateAdvanceInput,
   CreateDiscountInput,
+  CreateDateSheetRowInput,
   CreateExamInput,
   CreateExpenseCategoryInput,
   CreateExpenseInput,
@@ -80,6 +81,7 @@ import type {
   PublicAdvance,
   PublicAttendanceRecord,
   PublicClass,
+  PublicDateSheet,
   PublicDiscount,
   PublicEnrollment,
   PublicExam,
@@ -137,6 +139,7 @@ import type {
   TeacherStatus,
   TodaySummary,
   UpdateDiscountInput,
+  UpdateDateSheetRowInput,
   UpdateExamInput,
   UpdateExpenseCategoryInput,
   UpdateExpenseInput,
@@ -152,8 +155,7 @@ import type {
   VoidSaleInput,
   YearlyExpenseReportQuery,
   CreateOnlineQuestionInput,
-  CreateOnlineTestInput,
-  MarkTestAnswerInput,
+  CreateOnlineTestInput,  MarkTestAnswerInput,
   OnlineQuestionQuery,
   OnlineTestAttemptQuery,
   OnlineTestQuery,
@@ -1325,6 +1327,50 @@ export class ApiClient {
 
   async downloadReportCard(examId: string, studentId: string): Promise<DownloadedFile> {
     return this.requestBlob(`/results/exams/${examId}/report-cards/${studentId}`);
+  }
+
+  // ── Exam Date Sheets (Phase 9) ────────────────────────────────────────
+
+  async getDateSheet(examId: string, classId?: string): Promise<PublicDateSheet> {
+    return this.request(
+      `/results/exams/${examId}/date-sheet${classId ? `?classId=${classId}` : ''}`,
+      'GET',
+    );
+  }
+
+  async createDateSheet(examId: string): Promise<PublicDateSheet> {
+    return this.request(`/results/exams/${examId}/date-sheet`, 'POST');
+  }
+
+  async deleteDateSheet(examId: string): Promise<{ deleted: boolean }> {
+    return this.request(`/results/exams/${examId}/date-sheet`, 'DELETE');
+  }
+
+  async publishDateSheet(examId: string): Promise<PublicDateSheet> {
+    return this.request(`/results/exams/${examId}/date-sheet/publish`, 'POST');
+  }
+
+  async unpublishDateSheet(examId: string): Promise<PublicDateSheet> {
+    return this.request(`/results/exams/${examId}/date-sheet/unpublish`, 'POST');
+  }
+
+  async addDateSheetRow(
+    examId: string,
+    payload: CreateDateSheetRowInput,
+  ): Promise<PublicDateSheet> {
+    return this.request(`/results/exams/${examId}/date-sheet/rows`, 'POST', payload);
+  }
+
+  async updateDateSheetRow(
+    examId: string,
+    rowId: string,
+    payload: UpdateDateSheetRowInput,
+  ): Promise<PublicDateSheet> {
+    return this.request(`/results/exams/${examId}/date-sheet/rows/${rowId}`, 'PATCH', payload);
+  }
+
+  async deleteDateSheetRow(examId: string, rowId: string): Promise<PublicDateSheet> {
+    return this.request(`/results/exams/${examId}/date-sheet/rows/${rowId}`, 'DELETE');
   }
 
   async listPromotionYears(): Promise<

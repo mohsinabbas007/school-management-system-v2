@@ -17,6 +17,12 @@ import {
   UnlockExamDto,
   UpdateExamDto,
 } from './dto/results.dto';
+import {
+  CreateDateSheetRowDto,
+  DateSheetRowQueryDto,
+  UpdateDateSheetRowDto,
+} from './dto/date-sheet.dto';
+import { DateSheetService } from './date-sheet.service';
 import { ResultsService } from './results.service';
 
 /**
@@ -36,7 +42,10 @@ import { ResultsService } from './results.service';
 @Controller('results')
 @UseGuards(RolesGuard)
 export class ResultsController {
-  constructor(private readonly results: ResultsService) {}
+  constructor(
+    private readonly results: ResultsService,
+    private readonly dateSheets: DateSheetService,
+  ) {}
 
   // ── Exams ─────────────────────────────────────────────────────────────
 
@@ -231,5 +240,84 @@ export class ResultsController {
       'Content-Disposition': `attachment; filename="${result.filename}"`,
     });
     res.send(result.buffer);
+  }
+
+  // ── Exam Date Sheets (Phase 9) ────────────────────────────────────────
+  // One timetable per exam. Admins manage it; teachers see their own
+  // classes (and rows they invigilate); students/parents see only their
+  // own class's rows, and only once the sheet is PUBLISHED.
+
+  @Post('exams/:id/date-sheet')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @ApiOperation({ summary: 'Create the date sheet for an exam (starts as DRAFT)' })
+  async createDateSheet(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.dateSheets.createDateSheet(user, id);
+  }
+
+  @Get('exams/:id/date-sheet')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'TEACHER', 'STUDENT', 'PARENT')
+  @ApiOperation({ summary: 'One exam’s date sheet (scoped; ?classId= filters to one class)' })
+  async getDateSheet(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Query() query: DateSheetRowQueryDto,
+  ) {
+    return this.dateSheets.getDateSheet(user, id, query);
+  }
+
+  @Delete('exams/:id/date-sheet')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @ApiOperation({ summary: 'Delete a DRAFT date sheet (unpublish first)' })
+  async deleteDateSheet(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    await this.dateSheets.deleteDateSheet(user, id);
+    return { deleted: true };
+  }
+
+  @Post('exams/:id/date-sheet/publish')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @ApiOperation({ summary: 'Publish the date sheet (students/parents can then see their class)' })
+  async publishDateSheet(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.dateSheets.publishDateSheet(user, id);
+  }
+
+  @Post('exams/:id/date-sheet/unpublish')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @ApiOperation({ summary: 'Unpublish the date sheet (back to DRAFT, hidden from students/parents)' })
+  async unpublishDateSheet(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.dateSheets.unpublishDateSheet(user, id);
+  }
+
+  @Post('exams/:id/date-sheet/rows')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @ApiOperation({ summary: 'Add one row (class + subject) to the date sheet' })
+  async addDateSheetRow(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() dto: CreateDateSheetRowDto,
+  ) {
+    return this.dateSheets.addRow(user, id, dto);
+  }
+
+  @Patch('exams/:id/date-sheet/rows/:rowId')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @ApiOperation({ summary: 'Edit one date sheet row' })
+  async updateDateSheetRow(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Param('rowId') rowId: string,
+    @Body() dto: UpdateDateSheetRowDto,
+  ) {
+    return this.dateSheets.updateRow(user, id, rowId, dto);
+  }
+
+  @Delete('exams/:id/date-sheet/rows/:rowId')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @ApiOperation({ summary: 'Delete one date sheet row' })
+  async deleteDateSheetRow(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Param('rowId') rowId: string,
+  ) {
+    return this.dateSheets.deleteRow(user, id, rowId);
   }
 }

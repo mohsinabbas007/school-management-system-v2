@@ -1246,6 +1246,10 @@ export type ExamType = (typeof EXAM_TYPES)[number];
 export const EXAM_STATUSES = ['DRAFT', 'OPEN', 'LOCKED', 'PUBLISHED'] as const;
 export type ExamStatus = (typeof EXAM_STATUSES)[number];
 
+/** Phase 9 — Exam Date Sheet status. */
+export const DATE_SHEET_STATUSES = ['DRAFT', 'PUBLISHED'] as const;
+export type DateSheetStatus = (typeof DATE_SHEET_STATUSES)[number];
+
 export const RESULT_STATUSES = ['DRAFT', 'PUBLISHED'] as const;
 export type ResultStatus = (typeof RESULT_STATUSES)[number];
 
@@ -1425,6 +1429,110 @@ export interface PublicExam {
   subjects: PublicExamSubject[];
   createdAt: string;
   updatedAt: string;
+}
+
+/** Phase 9 — one row of an exam date sheet (one class + subject). */
+export interface PublicDateSheetRow {
+  id: string;
+  dateSheetId: string;
+  classId: string;
+  className: string;
+  subjectId: string;
+  subjectCode: string;
+  subjectName: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  room: string | null;
+  invigilatorId: string | null;
+  invigilatorName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Phase 9 — an exam's date sheet (at most one per exam). */
+export interface PublicDateSheet {
+  id: string;
+  examId: string;
+  examName: string;
+  examType: ExamType;
+  termName: string | null;
+  academicYearName: string;
+  startDate: string;
+  endDate: string;
+  status: DateSheetStatus;
+  rows: PublicDateSheetRow[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Phase 9 — payload for adding one row to a date sheet. */
+export interface CreateDateSheetRowInput {
+  classId: string;
+  subjectId: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  room?: string | null;
+  invigilatorId?: string | null;
+}
+
+/** Phase 9 — payload for editing one date sheet row (all fields optional). */
+export interface UpdateDateSheetRowInput {
+  classId?: string;
+  subjectId?: string;
+  date?: string;
+  startTime?: string;
+  endTime?: string;
+  room?: string | null;
+  invigilatorId?: string | null;
+}
+
+/**
+ * Phase 9 — admission print fee summary (pure).
+ *
+ * The paper admission form shows the monthly fee, the discount (flat amount
+ * or percent of the monthly fee), the monthly fee after discount, the
+ * one-time charges, and the total payable on admission (one-time charges +
+ * first monthly fee after discount). Kept here (not in the web component)
+ * so the arithmetic is unit-testable.
+ */
+export interface AdmissionFeeSummaryInput {
+  monthlyFeeMinor?: number | null;
+  discountAmountMinor?: number | null;
+  discountPercent?: number | null;
+  oneTime: { label: string; amountMinor: number }[];
+}
+
+export interface AdmissionFeeSummary {
+  /** Flat discount in minor units actually applied (0 when none). */
+  discountMinor: number;
+  /** Monthly fee after discount (null when the monthly fee is unknown). */
+  monthlyAfterDiscount: number | null;
+  /** Sum of the one-time charges. */
+  oneTimeTotal: number;
+  /** One-time charges + first monthly fee after discount (null when the monthly fee is unknown). */
+  totalPayableOnAdmission: number | null;
+}
+
+export function computeAdmissionFeeSummary(input: AdmissionFeeSummaryInput): AdmissionFeeSummary {
+  const monthlyMinor = input.monthlyFeeMinor ?? null;
+  const discountMinor =
+    input.discountAmountMinor != null && input.discountAmountMinor > 0
+      ? input.discountAmountMinor
+      : input.discountPercent != null && input.discountPercent > 0 && monthlyMinor != null
+        ? Math.round((monthlyMinor * input.discountPercent) / 100)
+        : 0;
+  const monthlyAfterDiscount =
+    monthlyMinor != null ? Math.max(0, monthlyMinor - discountMinor) : null;
+  const oneTimeTotal = input.oneTime.reduce((sum, c) => sum + c.amountMinor, 0);
+  return {
+    discountMinor,
+    monthlyAfterDiscount,
+    oneTimeTotal,
+    totalPayableOnAdmission:
+      monthlyAfterDiscount != null ? oneTimeTotal + monthlyAfterDiscount : null,
+  };
 }
 
 /** One mark (a null marksObtained means no mark entered yet). */

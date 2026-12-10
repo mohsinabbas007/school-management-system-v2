@@ -79,6 +79,8 @@ const TRUNCATE_TABLES = [
   'results',
   'exam_subjects',
   'exams',
+  'date_sheet_rows',
+  'date_sheets',
   'promotion_decisions',
   'promotion_runs',
   'promotion_rules',
@@ -401,6 +403,218 @@ describe('Results & Promotion (e2e)', () => {
     expect(res.body.subjects).toHaveLength(2);
     expect(res.body.subjects[0].maxMarks).toBe(100);
     expect(res.body.subjects[0].subjectCode).toBe('ENG');
+  });
+
+  // NOTE: the date-sheet block runs before the promotion tests below —
+  // confirming a promotion run marks the current-year enrolments
+  // PROMOTED, and the student/parent scoping below reads only ACTIVE
+  // enrolments for the exam's year.
+
+  // ── Exam Date Sheets (Phase 9) ────────────────────────────────────────
+  // One timetable per exam (Mid-Term, 2026-12-08 → 2026-12-12, subjects
+  // ENG + MATH). Runs after the exam tests above, so the exam and its
+  // subjects already exist; the sheet is created fresh here.
+
+  describe('Exam Date Sheets', () => {
+    let sheetId: string;
+    let invigilatorId: string;
+    let artId: string;
+    let rowId: string;
+
+    const row = (overrides: Record<string, unknown> = {}) => ({
+      classId: grade1Id,
+      subjectId: engId,
+      date: '2026-12-08',
+      startTime: '09:00',
+      endTime: '11:00',
+      room: 'Room 1',
+      ...overrides,
+    });
+
+    it('returns 404 while the exam has no date sheet', async () => {
+      await http.get(`/api/v1/results/exams/${examId}/date-sheet`).set(auth(adminToken)).expect(404);
+    });
+
+    it('refuses sheet creation for teachers and accountants', async () => {
+      await http.post(`/api/v1/results/exams/${examId}/date-sheet`).set(auth(teacher1Token)).expect(403);
+      await http.post(`/api/v1/results/exams/${examId}/date-sheet`).set(auth(accountantToken)).expect(403);
+    });
+
+    it('creates the sheet as DRAFT and refuses a second one', async () => {
+      const res = await http
+        .post(`/api/v1/results/exams/${examId}/date-sheet`)
+        .set(auth(adminToken))
+        .expect(201);
+      sheetId = res.body.id as string;
+      expect(res.body.status).toBe('DRAFT');
+      expect(res.body.rows).toEqual([]);
+      await http.post(`/api/v1/results/exams/${examId}/date-sheet`).set(auth(adminToken)).expect(409);
+    });
+
+    it('refuses to publish an empty sheet', async () => {
+      const res = await http
+        .post(`/api/v1/results/exams/${examId}/date-sheet/publish`)
+        .set(auth(adminToken))
+        .expect(400);
+      expect(res.body.message).toMatch(/at least one row/);
+    });
+
+    it('validates rows (date window, times, exam subjects, duplicates, overlap)', async () => {
+      // Date outside the exam window.
+      await http
+        .post(`/api/v1/results/exams/${examId}/date-sheet/rows`)
+        .set(auth(adminToken))
+        .send(row({ date: '2026-12-20' }))
+        .expect(400);
+      // End time not after start time.
+      await http
+        .post(`/api/v1/results/exams/${examId}/date-sheet/rows`)
+        .set(auth(adminToken))
+        .send(row({ startTime: '11:00', endTime: '09:00' }))
+        .expect(400);
+      // Subject that is not part of the exam.
+      const art = await http
+        .post('/api/v1/classes/subjects')
+        .set(auth(adminToken))
+        .send({ name: 'Art', code: 'ART', isCore: false })
+        .expect(201);
+      artId = art.body.id as string;
+      await http
+        .post(`/api/v1/results/exams/${examId}/date-sheet/rows`)
+        .set(auth(adminToken))
+        .send(row({ subjectId: artId }))
+        .expect(400);
+      // Class from another academic year.
+      await http
+        .post(`/api/v1/results/exams/${examId}/date-sheet/rows`)
+        .set(auth(adminToken))
+        .send(row({ classId: nextGrade1Id }))
+        .expect(400);
+
+      // A valid row, then a duplicate (same class + subject) and an
+      // overlapping row (same class + day, 10:00–12:00 vs 09:00–11:00).
+      const created = await http
+        .post(`/api/v1/results/exams/${examId}/date-sheet/rows`)
+        .set(auth(adminToken))
+        .send(row())
+        .expect(201);
+      expect(created.body.rows).toHaveLength(1);
+      rowId = created.body.rows[0].id as string;
+      expect(created.body.rows[0].room).toBe('Room 1');
+      await http
+        .post(`/api/v1/results/exams/${examId}/date-sheet/rows`)
+        .set(auth(adminToken))
+        .send(row())
+        .expect(409);
+      const overlap = await http
+        .post(`/api/v1/results/exams/${examId}/date-sheet/rows`)
+        .set(auth(adminToken))
+        .send(row({ subjectId: mathId, startTime: '10:00', endTime: '12:00' }))
+        .expect(400);
+      expect(overlap.body.message).toMatch(/overlap/);
+      // …but a back-to-back paper on the same day is allowed.
+      const second = await http
+        .post(`/api/v1/results/exams/${examId}/date-sheet/rows`)
+        .set(auth(adminToken))
+        .send(row({ subjectId: mathId, startTime: '11:00', endTime: '13:00' }))
+        .expect(201);
+      expect(second.body.rows).toHaveLength(2);
+    });
+
+    it('stores an invigilator and edits + deletes rows', async () => {
+      const teacher1 = await prisma.user.findUnique({ where: { email: TEACHER1.email } });
+      const profile = await prisma.staffProfile.create({
+        data: {
+          userId: teacher1!.id,
+          employeeNo: 'EMP-T1',
+          designation: 'Teacher',
+          dateOfJoining: new Date('2026-08-01'),
+          status: 'ACTIVE',
+        },
+      });
+      invigilatorId = profile.id;
+
+      const updated = await http
+        .patch(`/api/v1/results/exams/${examId}/date-sheet/rows/${rowId}`)
+        .set(auth(adminToken))
+        .send({ room: 'Hall A', invigilatorId })
+        .expect(200);
+      const edited = updated.body.rows.find((r: { id: string }) => r.id === rowId);
+      expect(edited.room).toBe('Hall A');
+      expect(edited.invigilatorId).toBe(invigilatorId);
+      expect(edited.invigilatorName).toMatch(/Test/);
+
+      // Deleting a row removes it; the sheet keeps the other row.
+      const afterDelete = await http
+        .delete(`/api/v1/results/exams/${examId}/date-sheet/rows/${rowId}`)
+        .set(auth(adminToken))
+        .expect(200);
+      expect(afterDelete.body.rows).toHaveLength(1);
+      expect(afterDelete.body.rows[0].subjectId).toBe(mathId);
+    });
+
+    it('hides the DRAFT sheet from students and parents (404, not 403)', async () => {
+      await http.get(`/api/v1/results/exams/${examId}/date-sheet`).set(auth(studentToken)).expect(404);
+      await http.get(`/api/v1/results/exams/${examId}/date-sheet`).set(auth(parentToken)).expect(404);
+      // Accountants have no access to date sheets at all.
+      await http.get(`/api/v1/results/exams/${examId}/date-sheet`).set(auth(accountantToken)).expect(403);
+    });
+
+    it('publishes the sheet and scopes it per role', async () => {
+      const published = await http
+        .post(`/api/v1/results/exams/${examId}/date-sheet/publish`)
+        .set(auth(adminToken))
+        .expect(201);
+      expect(published.body.status).toBe('PUBLISHED');
+      const audit = await prisma.auditLog.findFirst({ where: { action: 'DATE_SHEET_PUBLISHED', entityId: sheetId } });
+      expect(audit).not.toBeNull();
+
+      // Admin sees everything.
+      const adminView = await http
+        .get(`/api/v1/results/exams/${examId}/date-sheet`)
+        .set(auth(adminToken))
+        .expect(200);
+      expect(adminView.body.rows).toHaveLength(1);
+
+      // Teacher1 (class teacher of Grade 1-A) sees the Grade 1 row;
+      // Teacher2 (no classes) sees an empty sheet.
+      const t1 = await http
+        .get(`/api/v1/results/exams/${examId}/date-sheet`)
+        .set(auth(teacher1Token))
+        .expect(200);
+      expect(t1.body.rows).toHaveLength(1);
+      const t2 = await http
+        .get(`/api/v1/results/exams/${examId}/date-sheet`)
+        .set(auth(teacher2Token))
+        .expect(200);
+      expect(t2.body.rows).toHaveLength(0);
+
+      // Student (Bilal, Grade 1-A) and parent (Ayesha's father, Grade 1-A)
+      // see only their own class's rows.
+      const studentView = await http
+        .get(`/api/v1/results/exams/${examId}/date-sheet`)
+        .set(auth(studentToken))
+        .expect(200);
+      expect(studentView.body.rows).toHaveLength(1);
+      expect(studentView.body.rows[0].classId).toBe(grade1Id);
+      const parentView = await http
+        .get(`/api/v1/results/exams/${examId}/date-sheet`)
+        .set(auth(parentToken))
+        .expect(200);
+      expect(parentView.body.rows).toHaveLength(1);
+      expect(parentView.body.rows[0].classId).toBe(grade1Id);
+    });
+
+    it('refuses to delete a PUBLISHED sheet, then unpublishes and deletes it', async () => {
+      await http.delete(`/api/v1/results/exams/${examId}/date-sheet`).set(auth(adminToken)).expect(400);
+      const unpublished = await http
+        .post(`/api/v1/results/exams/${examId}/date-sheet/unpublish`)
+        .set(auth(adminToken))
+        .expect(201);
+      expect(unpublished.body.status).toBe('DRAFT');
+      await http.delete(`/api/v1/results/exams/${examId}/date-sheet`).set(auth(adminToken)).expect(200);
+      await http.get(`/api/v1/results/exams/${examId}/date-sheet`).set(auth(adminToken)).expect(404);
+    });
   });
 
   it('refuses mark entry while the exam is a draft', async () => {
